@@ -1,7 +1,7 @@
--- =============================================
---      GEEK WORKPLACE - GUI SYSTEM v2.0
---      Inspired by: Nameless Admin + IY
---      Engine : Luau (Roblox LocalScript)
+ -- =============================================
+--      GEEK WORKPLACE - Complete Rewrite
+--      Version : 3.0.0 | Glassmorphic UI
+--      Tabs    : Dashboard, Commands, Settings
 -- =============================================
 
 --// SERVICES
@@ -10,558 +10,1065 @@ local RunService       = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local TweenService     = game:GetService("TweenService")
 local CoreGui          = game:GetService("CoreGui")
+local Workspace        = game:GetService("Workspace")
+local Lighting         = game:GetService("Lighting")
+local Stats            = game:GetService("Stats")
+local StarterGui       = game:GetService("StarterGui")
 
 local LocalPlayer = Players.LocalPlayer
 local Mouse       = LocalPlayer:GetMouse()
+local Camera      = Workspace.CurrentCamera
 
 -- ============================================================
---                    THEME CONFIGURATION
+--                    CONFIG / STATE
 -- ============================================================
 
-local Theme = {
-    -- Primary palette
-    Background      = Color3.fromRGB(10,  12,  18),
-    Surface         = Color3.fromRGB(16,  19,  28),
-    SurfaceAlt      = Color3.fromRGB(20,  24,  36),
-    Border          = Color3.fromRGB(35,  42,  62),
-    BorderBright    = Color3.fromRGB(55,  70,  110),
+local Config = {
+    ESP = {
+        Enabled        = false,
+        BoxESP         = true,
+        HealthBar      = true,
+        NameESP        = true,
+        DistanceESP    = true,
+        TracerESP      = false,
+        MaxDistance    = 1000,
+        BoxColor       = Color3.fromRGB(255, 80, 80),
+        NameColor      = Color3.fromRGB(255, 255, 255),
+        TracerColor    = Color3.fromRGB(255, 165, 0),
+        ShowTeammates  = false,
+    },
+    SilentAim = {
+        Enabled           = false,
+        FOV               = 120,
+        FOVVisible        = true,
+        FOVColor          = Color3.fromRGB(255, 255, 255),
+        TargetPart        = "Head",
+        Prediction        = true,
+        PredictionAmount  = 0.14,
+        PredictionMethod  = "Velocity",
+        TeamCheck         = true,
+        WallCheck         = false,
+    },
+    CamLock = {
+        Enabled          = false,
+        TargetPart       = "Head",
+        Prediction       = true,
+        PredictionAmount = 0.15,
+        SmoothFactor     = 0.25,
+        TeamCheck        = true,
+        MaxDistance      = 800,
+        BreakOnDead      = true,
+        Active           = false,
+        Target           = nil,
+    },
+    AimLock = {
+        Enabled          = false,
+        TargetPart       = "Head",
+        Prediction       = true,
+        PredictionAmount = 0.13,
+        SmoothFactor     = 0.25,
+        TeamCheck        = true,
+        MaxDistance      = 600,
+        AutoLock         = false,
+        Active           = false,
+        Target           = nil,
+    },
+    AntiLag = {
+        Enabled          = false,
+        RemoveParticles  = true,
+        RemoveFire       = true,
+        RemoveSmoke      = true,
+        RemoveBeams      = true,
+        RemoveSparks     = true,
+        RemoveTrails     = true,
+    },
+    CleanMode = {
+        Enabled       = false,
+        RemoveFog     = true,
+        RemoveShadows = true,
+        HideBillboards= true,
+    },
+    FPSChecker = {
+        Enabled = true,
+    },
+    General = {
+        MenuKey = Enum.KeyCode.RightShift,
+    },
+}
 
-    -- Accent
-    Accent          = Color3.fromRGB(82,  130, 255),
-    AccentDim       = Color3.fromRGB(50,  85,  180),
-    AccentGlow      = Color3.fromRGB(100, 160, 255),
-
-    -- Status
-    Success         = Color3.fromRGB(60,  220, 130),
-    Warning         = Color3.fromRGB(255, 195, 60),
-    Danger          = Color3.fromRGB(255, 75,  75),
-    Info            = Color3.fromRGB(100, 200, 255),
-
-    -- Text
-    TextPrimary     = Color3.fromRGB(230, 235, 255),
-    TextSecondary   = Color3.fromRGB(130, 145, 185),
-    TextDim         = Color3.fromRGB(70,  82,  115),
-    TextWhite       = Color3.fromRGB(255, 255, 255),
-
-    -- Toggle
-    ToggleOn        = Color3.fromRGB(60,  220, 130),
-    ToggleOff       = Color3.fromRGB(50,  58,  85),
-    ToggleKnob      = Color3.fromRGB(255, 255, 255),
-
-    -- Scrollbar
-    ScrollBar       = Color3.fromRGB(40,  50,  78),
-
-    -- Misc
-    Shadow          = Color3.fromRGB(0, 0, 0),
-    Transparent     = Color3.fromRGB(0, 0, 0),
+local OriginalLighting = {
+    FogEnd        = Lighting.FogEnd,
+    FogStart      = Lighting.FogStart,
+    GlobalShadows = Lighting.GlobalShadows,
+    Brightness    = Lighting.Brightness,
+    Ambient       = Lighting.Ambient,
 }
 
 -- ============================================================
---               GUI UTILITY BUILDER
+--                   UTILITY
 -- ============================================================
 
-local GUILib = {}
+local function Tween(obj, props, t, style, dir)
+    local info  = TweenInfo.new(t or 0.2, style or Enum.EasingStyle.Quart, dir or Enum.EasingDirection.Out)
+    local tw    = TweenService:Create(obj, info, props)
+    tw:Play()
+    return tw
+end
 
-function GUILib.Create(class, props)
-    local obj = Instance.new(class)
+local function Create(cls, props)
+    local o = Instance.new(cls)
     for k, v in pairs(props) do
-        if k ~= "Parent" then
-            pcall(function() obj[k] = v end)
-        end
+        if k ~= "Parent" then pcall(function() o[k] = v end) end
     end
-    if props.Parent then obj.Parent = props.Parent end
-    return obj
+    if props.Parent then o.Parent = props.Parent end
+    return o
 end
 
-function GUILib.Corner(parent, radius)
-    return GUILib.Create("UICorner", {
-        CornerRadius = UDim.new(0, radius or 8),
-        Parent       = parent,
+local function Corner(p, r)
+    return Create("UICorner", { CornerRadius = UDim.new(0, r or 8), Parent = p })
+end
+
+local function Padding(p, all)
+    return Create("UIPadding", {
+        PaddingLeft   = UDim.new(0, all),
+        PaddingRight  = UDim.new(0, all),
+        PaddingTop    = UDim.new(0, all),
+        PaddingBottom = UDim.new(0, all),
+        Parent        = p,
     })
 end
 
-function GUILib.Stroke(parent, color, thickness, transparency)
-    return GUILib.Create("UIStroke", {
-        Color        = color or Theme.Border,
-        Thickness    = thickness or 1,
-        Transparency = transparency or 0,
-        Parent       = parent,
-    })
-end
-
-function GUILib.Padding(parent, all, left, right, top, bottom)
-    return GUILib.Create("UIPadding", {
-        PaddingLeft   = UDim.new(0, left   or all or 0),
-        PaddingRight  = UDim.new(0, right  or all or 0),
-        PaddingTop    = UDim.new(0, top    or all or 0),
-        PaddingBottom = UDim.new(0, bottom or all or 0),
-        Parent        = parent,
-    })
-end
-
-function GUILib.ListLayout(parent, direction, padding, hAlign, vAlign)
-    return GUILib.Create("UIListLayout", {
-        FillDirection       = direction or Enum.FillDirection.Vertical,
-        Padding             = UDim.new(0, padding or 6),
-        HorizontalAlignment = hAlign or Enum.HorizontalAlignment.Left,
-        VerticalAlignment   = vAlign or Enum.VerticalAlignment.Top,
+local function VList(p, gap)
+    return Create("UIListLayout", {
+        FillDirection       = Enum.FillDirection.Vertical,
         SortOrder           = Enum.SortOrder.LayoutOrder,
-        Parent              = parent,
+        Padding             = UDim.new(0, gap or 6),
+        HorizontalAlignment = Enum.HorizontalAlignment.Left,
+        VerticalAlignment   = Enum.VerticalAlignment.Top,
+        Parent              = p,
     })
 end
 
-function GUILib.Tween(obj, props, duration, style, dir)
-    local info = TweenInfo.new(
-        duration or 0.2,
-        style    or Enum.EasingStyle.Quart,
-        dir      or Enum.EasingDirection.Out
-    )
-    local tween = TweenService:Create(obj, info, props)
-    tween:Play()
-    return tween
+-- ============================================================
+--                   FEATURE: ESP
+-- ============================================================
+
+local ESPObjects = {}
+
+local function GetCharData(player)
+    local char = player.Character
+    if not char then return nil end
+    local hrp  = char:FindFirstChild("HumanoidRootPart")
+    local head = char:FindFirstChild("Head")
+    local hum  = char:FindFirstChildOfClass("Humanoid")
+    if not hrp or not head or not hum then return nil end
+    return char, hrp, head, hum
 end
 
-function GUILib.MakeDraggable(frame, handle)
-    local dragging   = false
-    local dragStart  = nil
-    local startPos   = nil
+local function MakeESP(player)
+    if player == LocalPlayer then return end
+    if ESPObjects[player] then return end
 
-    local function update(input)
-        local delta = input.Position - dragStart
-        local newPos = UDim2.new(
-            startPos.X.Scale,
-            startPos.X.Offset + delta.X,
-            startPos.Y.Scale,
-            startPos.Y.Offset + delta.Y
-        )
-        GUILib.Tween(frame, { Position = newPos }, 0.08)
+    local d = {}
+
+    d.Box = Drawing.new("Square")
+    d.Box.Visible   = false
+    d.Box.Thickness = 1.5
+    d.Box.Filled    = false
+
+    d.NameLabel = Drawing.new("Text")
+    d.NameLabel.Visible  = false
+    d.NameLabel.Size     = 14
+    d.NameLabel.Center   = true
+    d.NameLabel.Outline  = true
+    d.NameLabel.OutlineColor = Color3.fromRGB(0, 0, 0)
+    d.NameLabel.Font     = Drawing.Fonts.UI
+
+    d.HealthBG = Drawing.new("Square")
+    d.HealthBG.Visible = false
+    d.HealthBG.Filled  = true
+    d.HealthBG.Color   = Color3.fromRGB(0, 0, 0)
+
+    d.HealthFill = Drawing.new("Square")
+    d.HealthFill.Visible = false
+    d.HealthFill.Filled  = true
+
+    d.DistLabel = Drawing.new("Text")
+    d.DistLabel.Visible  = false
+    d.DistLabel.Size     = 12
+    d.DistLabel.Center   = true
+    d.DistLabel.Outline  = true
+    d.DistLabel.OutlineColor = Color3.fromRGB(0, 0, 0)
+    d.DistLabel.Font     = Drawing.Fonts.UI
+    d.DistLabel.Color    = Color3.fromRGB(200, 200, 200)
+
+    d.Tracer = Drawing.new("Line")
+    d.Tracer.Visible    = false
+    d.Tracer.Thickness  = 1
+
+    ESPObjects[player] = d
+end
+
+local function RemoveESP(player)
+    local d = ESPObjects[player]
+    if not d then return end
+    for _, obj in pairs(d) do pcall(function() obj:Remove() end) end
+    ESPObjects[player] = nil
+end
+
+local function UpdateESP()
+    local localChar = LocalPlayer.Character
+    local localHRP  = localChar and localChar:FindFirstChild("HumanoidRootPart")
+
+    for player, d in pairs(ESPObjects) do
+        local function hide()
+            for _, obj in pairs(d) do obj.Visible = false end
+        end
+
+        if not Config.ESP.Enabled or not localHRP then hide() continue end
+
+        local char, hrp, head, hum = GetCharData(player)
+        if not char or not hrp or not head or not hum then hide() continue end
+        if hum.Health <= 0 then hide() continue end
+
+        if not Config.ESP.ShowTeammates then
+            if player.Team and LocalPlayer.Team and player.Team == LocalPlayer.Team then
+                hide() continue
+            end
+        end
+
+        local dist = (hrp.Position - localHRP.Position).Magnitude
+        if dist > Config.ESP.MaxDistance then hide() continue end
+
+        local topWorld    = head.Position + Vector3.new(0, 0.7, 0)
+        local bottomWorld = hrp.Position  - Vector3.new(0, 3,   0)
+
+        local topSc, topOn       = Camera:WorldToViewportPoint(topWorld)
+        local bottomSc, bottomOn = Camera:WorldToViewportPoint(bottomWorld)
+
+        if not topOn and not bottomOn then hide() continue end
+
+        local height = math.abs(topSc.Y - bottomSc.Y)
+        local width  = height * 0.45
+        local boxX   = topSc.X - width / 2
+        local boxY   = topSc.Y
+
+        -- Box
+        if Config.ESP.BoxESP then
+            d.Box.Visible   = true
+            d.Box.Position  = Vector2.new(boxX, boxY)
+            d.Box.Size      = Vector2.new(width, height)
+            d.Box.Color     = Config.ESP.BoxColor
+        else
+            d.Box.Visible = false
+        end
+
+        -- Name
+        if Config.ESP.NameESP then
+            d.NameLabel.Visible   = true
+            d.NameLabel.Text      = player.DisplayName
+            d.NameLabel.Color     = Config.ESP.NameColor
+            d.NameLabel.Position  = Vector2.new(topSc.X, boxY - 18)
+        else
+            d.NameLabel.Visible = false
+        end
+
+        -- Health bar
+        if Config.ESP.HealthBar then
+            local hp      = math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1)
+            local barH    = height * hp
+            local barX    = boxX - 6
+
+            d.HealthBG.Visible  = true
+            d.HealthBG.Position = Vector2.new(barX, boxY)
+            d.HealthBG.Size     = Vector2.new(4, height)
+
+            d.HealthFill.Visible   = true
+            d.HealthFill.Position  = Vector2.new(barX, boxY + height - barH)
+            d.HealthFill.Size      = Vector2.new(4, barH)
+            d.HealthFill.Color     = Color3.fromRGB((1 - hp) * 255, hp * 255, 0)
+        else
+            d.HealthBG.Visible   = false
+            d.HealthFill.Visible = false
+        end
+
+        -- Distance
+        if Config.ESP.DistanceESP then
+            d.DistLabel.Visible   = true
+            d.DistLabel.Text      = string.format("[%dm]", math.floor(dist))
+            d.DistLabel.Position  = Vector2.new(topSc.X, boxY + height + 2)
+        else
+            d.DistLabel.Visible = false
+        end
+
+        -- Tracer
+        if Config.ESP.TracerESP then
+            d.Tracer.Visible = true
+            d.Tracer.From    = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y)
+            d.Tracer.To      = Vector2.new(topSc.X, boxY + height / 2)
+            d.Tracer.Color   = Config.ESP.TracerColor
+        else
+            d.Tracer.Visible = false
+        end
+    end
+end
+
+for _, p in ipairs(Players:GetPlayers()) do MakeESP(p) end
+Players.PlayerAdded:Connect(function(p)
+    p.CharacterAdded:Connect(function() task.wait(0.5); MakeESP(p) end)
+    MakeESP(p)
+end)
+Players.PlayerRemoving:Connect(RemoveESP)
+
+-- ============================================================
+--                   FEATURE: SILENT AIM
+-- ============================================================
+
+local SilentAimFOV = Drawing.new("Circle")
+SilentAimFOV.Visible      = false
+SilentAimFOV.Filled       = false
+SilentAimFOV.NumSides     = 64
+SilentAimFOV.Color        = Color3.fromRGB(255, 255, 255)
+SilentAimFOV.Thickness    = 1
+SilentAimFOV.Transparency = 0.6
+
+local function GetNearestToMouse(fov, teamCheck)
+    local best    = nil
+    local bestDst = fov
+    local mPos    = Vector2.new(Mouse.X, Mouse.Y)
+
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p == LocalPlayer then continue end
+        if teamCheck and p.Team and LocalPlayer.Team and p.Team == LocalPlayer.Team then continue end
+
+        local char = p.Character
+        if not char then continue end
+        local part = char:FindFirstChild(Config.SilentAim.TargetPart)
+                  or char:FindFirstChild("HumanoidRootPart")
+        local hum  = char:FindFirstChildOfClass("Humanoid")
+        if not part or not hum or hum.Health <= 0 then continue end
+
+        local sc, onSc = Camera:WorldToViewportPoint(part.Position)
+        if not onSc then continue end
+
+        local d = (mPos - Vector2.new(sc.X, sc.Y)).Magnitude
+        if d < bestDst then
+            bestDst = d
+            best    = p
+        end
+    end
+    return best
+end
+
+local function PredictPos(character, amount, method)
+    local hrp = character:FindFirstChild("HumanoidRootPart")
+    if not hrp then return nil end
+
+    method = method or "Velocity"
+    if method == "Velocity" then
+        return hrp.Position + hrp.AssemblyLinearVelocity * amount
+    elseif method == "HRPChecking" then
+        local v = hrp.AssemblyLinearVelocity
+        return hrp.Position + v * (math.clamp(v.Magnitude / 20, 0, 1) * amount)
+    elseif method == "Raycast" then
+        local dir    = hrp.AssemblyLinearVelocity.Unit * amount * 20
+        local params = RaycastParams.new()
+        params.FilterType = Enum.RaycastFilterType.Exclude
+        params.FilterDescendantsInstances = { character, LocalPlayer.Character or Instance.new("Part") }
+        local res = Workspace:Raycast(hrp.Position, dir, params)
+        return res and res.Position or (hrp.Position + dir)
+    elseif method == "Hybrid" then
+        local v = hrp.AssemblyLinearVelocity
+        if v.Magnitude > 15 then
+            return hrp.Position + v * amount
+        else
+            return hrp.Position + v * amount * 0.5
+        end
+    end
+    return hrp.Position
+end
+
+local function ApplySilentAim()
+    if not Config.SilentAim.Enabled then
+        SilentAimFOV.Visible = false
+        return
     end
 
-    handle.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 then
-            dragging  = true
-            dragStart = input.Position
-            startPos  = frame.Position
-        end
-    end)
+    -- FOV circle
+    if Config.SilentAim.FOVVisible then
+        SilentAimFOV.Visible   = true
+        SilentAimFOV.Position  = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+        SilentAimFOV.Radius    = Config.SilentAim.FOV
+        SilentAimFOV.Color     = Config.SilentAim.FOVColor
+    else
+        SilentAimFOV.Visible = false
+    end
 
-    handle.InputChanged:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseMovement and dragging then
-            update(input)
-        end
-    end)
+    local target = GetNearestToMouse(Config.SilentAim.FOV, Config.SilentAim.TeamCheck)
+    if not target then return end
 
-    UserInputService.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 then
-            dragging = false
-        end
+    local char = target.Character
+    if not char then return end
+
+    local part = char:FindFirstChild(Config.SilentAim.TargetPart)
+              or char:FindFirstChild("HumanoidRootPart")
+    if not part then return end
+
+    local pos = part.Position
+    if Config.SilentAim.Prediction then
+        pos = PredictPos(char, Config.SilentAim.PredictionAmount, Config.SilentAim.PredictionMethod)
+           or part.Position
+    end
+
+    pcall(function()
+        local cf = CFrame.new(pos)
+        Mouse.Hit = cf
     end)
 end
 
 -- ============================================================
---                    ROOT SCREENGUI
+--                   FEATURE: CAM LOCK
 -- ============================================================
 
-pcall(function()
-    if CoreGui:FindFirstChild("GeekWorkplace_GUI") then
-        CoreGui:FindFirstChild("GeekWorkplace_GUI"):Destroy()
+local function GetNearestPlayer(fromPos, maxDist, teamCheck)
+    local best    = nil
+    local bestDst = maxDist or math.huge
+
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p == LocalPlayer then continue end
+        if teamCheck and p.Team and LocalPlayer.Team and p.Team == LocalPlayer.Team then continue end
+
+        local char = p.Character
+        if not char then continue end
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if not hrp or not hum or hum.Health <= 0 then continue end
+
+        local d = (hrp.Position - fromPos).Magnitude
+        if d < bestDst then bestDst = d; best = p end
+    end
+    return best
+end
+
+local function UpdateCamLock()
+    if not Config.CamLock.Enabled or not Config.CamLock.Active then return end
+
+    local target = Config.CamLock.Target
+    if not target then return end
+
+    local char = target.Character
+    if not char then
+        if Config.CamLock.BreakOnDead then
+            Config.CamLock.Active  = false
+            Config.CamLock.Target  = nil
+        end
+        return
+    end
+
+    local part = char:FindFirstChild(Config.CamLock.TargetPart)
+              or char:FindFirstChild("HumanoidRootPart")
+    local hum  = char:FindFirstChildOfClass("Humanoid")
+    if not part or (hum and hum.Health <= 0) then
+        Config.CamLock.Active = false
+        Config.CamLock.Target = nil
+        return
+    end
+
+    local pos = part.Position
+    if Config.CamLock.Prediction then
+        pos = PredictPos(char, Config.CamLock.PredictionAmount, "Velocity") or pos
+    end
+
+    Camera.CFrame = Camera.CFrame:Lerp(
+        CFrame.lookAt(Camera.CFrame.Position, pos),
+        Config.CamLock.SmoothFactor
+    )
+end
+
+-- ============================================================
+--                   FEATURE: AIM LOCK
+-- ============================================================
+
+local function UpdateAimLock()
+    if not Config.AimLock.Enabled or not Config.AimLock.Active then return end
+
+    local target = Config.AimLock.Target
+    if not target then
+        if Config.AimLock.AutoLock then
+            local lc = LocalPlayer.Character
+            local lh = lc and lc:FindFirstChild("HumanoidRootPart")
+            if lh then
+                Config.AimLock.Target = GetNearestPlayer(lh.Position, Config.AimLock.MaxDistance, Config.AimLock.TeamCheck)
+            end
+        end
+        return
+    end
+
+    local char = target.Character
+    if not char then Config.AimLock.Target = nil return end
+
+    local part = char:FindFirstChild(Config.AimLock.TargetPart)
+              or char:FindFirstChild("HumanoidRootPart")
+    local hum  = char:FindFirstChildOfClass("Humanoid")
+    if not part or (hum and hum.Health <= 0) then
+        Config.AimLock.Target = nil
+        return
+    end
+
+    local pos = part.Position
+    if Config.AimLock.Prediction then
+        pos = PredictPos(char, Config.AimLock.PredictionAmount, "Velocity") or pos
+    end
+
+    Camera.CFrame = Camera.CFrame:Lerp(
+        CFrame.lookAt(Camera.CFrame.Position, pos),
+        Config.AimLock.SmoothFactor
+    )
+end
+
+-- ============================================================
+--                   FEATURE: ANTI-LAG
+-- ============================================================
+
+local function DisableObj(obj)
+    pcall(function()
+        if obj:IsA("ParticleEmitter") or obj:IsA("Fire") or obj:IsA("Smoke") or obj:IsA("Sparkles") then
+            obj.Enabled = false
+        elseif obj:IsA("Beam") or obj:IsA("Trail") then
+            obj.Enabled = false
+        end
+    end)
+end
+
+local function ApplyAntiLag()
+    if not Config.AntiLag.Enabled then return end
+    for _, obj in ipairs(Workspace:GetDescendants()) do
+        local c = obj.ClassName
+        if Config.AntiLag.RemoveParticles and c == "ParticleEmitter" then DisableObj(obj)
+        elseif Config.AntiLag.RemoveFire    and c == "Fire"           then DisableObj(obj)
+        elseif Config.AntiLag.RemoveSmoke   and c == "Smoke"          then DisableObj(obj)
+        elseif Config.AntiLag.RemoveBeams   and c == "Beam"           then DisableObj(obj)
+        elseif Config.AntiLag.RemoveSparks  and c == "Sparkles"       then DisableObj(obj)
+        elseif Config.AntiLag.RemoveTrails  and c == "Trail"          then DisableObj(obj)
+        end
+    end
+end
+
+Workspace.DescendantAdded:Connect(function(obj)
+    if not Config.AntiLag.Enabled then return end
+    task.defer(function() DisableObj(obj) end)
+end)
+
+-- ============================================================
+--                   FEATURE: CLEAN MODE
+-- ============================================================
+
+local function ApplyCleanMode()
+    if not Config.CleanMode.Enabled then
+        Lighting.FogEnd        = OriginalLighting.FogEnd
+        Lighting.FogStart      = OriginalLighting.FogStart
+        Lighting.GlobalShadows = OriginalLighting.GlobalShadows
+        return
+    end
+    if Config.CleanMode.RemoveFog then
+        Lighting.FogEnd   = 999999
+        Lighting.FogStart = 999998
+    end
+    if Config.CleanMode.RemoveShadows then
+        Lighting.GlobalShadows = false
+    end
+    if Config.CleanMode.HideBillboards then
+        for _, obj in ipairs(Workspace:GetDescendants()) do
+            if obj:IsA("BillboardGui") then
+                pcall(function() obj.Enabled = false end)
+            end
+        end
+    end
+end
+
+-- ============================================================
+--                   FPS / PING OVERLAY
+-- ============================================================
+
+local fpsFrames  = 0
+local fpsTimer   = 0
+local currentFPS = 0
+
+-- ============================================================
+--               KEYBINDS (CamLock = Q, AimLock = E)
+-- ============================================================
+
+UserInputService.InputBegan:Connect(function(input, gp)
+    if gp then return end
+
+    if input.KeyCode == Enum.KeyCode.Q and Config.CamLock.Enabled then
+        Config.CamLock.Active = not Config.CamLock.Active
+        if Config.CamLock.Active then
+            local lc = LocalPlayer.Character
+            local lh = lc and lc:FindFirstChild("HumanoidRootPart")
+            if lh then
+                Config.CamLock.Target = GetNearestPlayer(lh.Position, Config.CamLock.MaxDistance, Config.CamLock.TeamCheck)
+            end
+        else
+            Config.CamLock.Target = nil
+        end
+    end
+
+    if input.KeyCode == Enum.KeyCode.E and Config.AimLock.Enabled then
+        Config.AimLock.Active = not Config.AimLock.Active
+        if Config.AimLock.Active then
+            local lc = LocalPlayer.Character
+            local lh = lc and lc:FindFirstChild("HumanoidRootPart")
+            if lh then
+                Config.AimLock.Target = GetNearestPlayer(lh.Position, Config.AimLock.MaxDistance, Config.AimLock.TeamCheck)
+            end
+        else
+            Config.AimLock.Target = nil
+        end
     end
 end)
 
-local ScreenGui = GUILib.Create("ScreenGui", {
-    Name             = "GeekWorkplace_GUI",
-    ResetOnSpawn     = false,
-    ZIndexBehavior   = Enum.ZIndexBehavior.Sibling,
-    IgnoreGuiInset   = true,
-    DisplayOrder     = 999,
-})
-pcall(function() ScreenGui.Parent = CoreGui end)
-if not ScreenGui.Parent then
-    ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
-end
+LocalPlayer.CharacterRemoving:Connect(function()
+    Config.CamLock.Active = false
+    Config.CamLock.Target = nil
+    Config.AimLock.Active = false
+    Config.AimLock.Target = nil
+end)
 
 -- ============================================================
---               NOTIFICATION SYSTEM
+--                  MAIN RENDER LOOP
 -- ============================================================
 
-local NotifContainer = GUILib.Create("Frame", {
-    Name              = "NotifContainer",
-    Size              = UDim2.new(0, 300, 1, 0),
-    Position          = UDim2.new(1, -310, 0, 0),
-    BackgroundTransparency = 1,
-    ZIndex            = 100,
-    Parent            = ScreenGui,
-})
+RunService.RenderStepped:Connect(function(dt)
+    fpsFrames = fpsFrames + 1
+    fpsTimer  = fpsTimer  + dt
+    if fpsTimer >= 0.5 then
+        currentFPS = math.floor(fpsFrames / fpsTimer)
+        fpsFrames  = 0
+        fpsTimer   = 0
+    end
 
-GUILib.Create("UIListLayout", {
+    UpdateESP()
+    ApplySilentAim()
+    UpdateCamLock()
+    UpdateAimLock()
+end)
+
+-- ============================================================
+-- ============================================================
+--                   G U I  B U I L D
+-- ============================================================
+-- ============================================================
+
+pcall(function()
+    if CoreGui:FindFirstChild("GW_Root") then
+        CoreGui:FindFirstChild("GW_Root"):Destroy()
+    end
+end)
+
+local Root = Create("ScreenGui", {
+    Name           = "GW_Root",
+    ResetOnSpawn   = false,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+    IgnoreGuiInset = true,
+    DisplayOrder   = 999,
+})
+pcall(function() Root.Parent = CoreGui end)
+if not Root.Parent then Root.Parent = LocalPlayer:WaitForChild("PlayerGui") end
+
+-- ============================================================
+--              NOTIFICATION STACK
+-- ============================================================
+
+local NotifHolder = Create("Frame", {
+    Name                  = "NotifHolder",
+    Size                  = UDim2.new(0, 280, 1, 0),
+    Position              = UDim2.new(1, -290, 0, 0),
+    BackgroundTransparency= 1,
+    ZIndex                = 200,
+    Parent                = Root,
+})
+Create("UIListLayout", {
     FillDirection       = Enum.FillDirection.Vertical,
     VerticalAlignment   = Enum.VerticalAlignment.Bottom,
     HorizontalAlignment = Enum.HorizontalAlignment.Right,
-    Padding             = UDim.new(0, 6),
-    SortOrder           = Enum.SortOrder.LayoutOrder,
-    Parent              = NotifContainer,
+    Padding             = UDim.new(0, 5),
+    Parent              = NotifHolder,
 })
+Padding(NotifHolder, 8)
 
-GUILib.Padding(NotifContainer, 10)
-
-local function SendNotif(title, message, notifType, duration)
-    notifType = notifType or "info"
-    duration  = duration  or 4
+local function Notify(title, msg, ntype, dur)
+    ntype = ntype or "info"
+    dur   = dur   or 3.5
 
     local colors = {
-        info    = Theme.Accent,
-        success = Theme.Success,
-        warning = Theme.Warning,
-        error   = Theme.Danger,
+        info    = Color3.fromRGB(80,  140, 255),
+        success = Color3.fromRGB(60,  210, 110),
+        warning = Color3.fromRGB(255, 190, 50),
+        error   = Color3.fromRGB(255, 70,  70),
     }
-    local accentColor = colors[notifType] or Theme.Accent
+    local accent = colors[ntype] or colors.info
 
-    local notif = GUILib.Create("Frame", {
-        Name              = "Notif",
-        Size              = UDim2.new(1, 0, 0, 0),
-        AutomaticSize     = Enum.AutomaticSize.Y,
-        BackgroundColor3  = Theme.Surface,
-        ClipsDescendants  = true,
-        ZIndex            = 100,
-        Parent            = NotifContainer,
+    local card = Create("Frame", {
+        Size                  = UDim2.new(1, 0, 0, 56),
+        BackgroundColor3      = Color3.fromRGB(12, 14, 22),
+        BackgroundTransparency= 0.15,
+        ZIndex                = 201,
+        Parent                = NotifHolder,
     })
-    GUILib.Corner(notif, 10)
-    GUILib.Stroke(notif, Theme.Border, 1)
+    Corner(card, 10)
+    Create("UIStroke", { Color = accent, Thickness = 1, Transparency = 0.5, Parent = card })
 
-    -- Colored left bar
-    local bar = GUILib.Create("Frame", {
-        Size             = UDim2.new(0, 3, 1, 0),
-        BackgroundColor3 = accentColor,
-        ZIndex           = 101,
-        Parent           = notif,
+    local bar = Create("Frame", {
+        Size             = UDim2.new(0, 3, 1, -10),
+        Position         = UDim2.new(0, 0, 0, 5),
+        BackgroundColor3 = accent,
+        ZIndex           = 202,
+        Parent           = card,
     })
-    GUILib.Corner(bar, 3)
+    Corner(bar, 2)
 
-    local inner = GUILib.Create("Frame", {
-        Size              = UDim2.new(1, -14, 1, 0),
-        Position          = UDim2.new(0, 10, 0, 0),
-        BackgroundTransparency = 1,
-        AutomaticSize     = Enum.AutomaticSize.Y,
-        ZIndex            = 101,
-        Parent            = notif,
-    })
-    GUILib.Padding(inner, 0, 0, 0, 8, 8)
-
-    local titleLabel = GUILib.Create("TextLabel", {
-        Size              = UDim2.new(1, 0, 0, 18),
+    Create("TextLabel", {
+        Size              = UDim2.new(1, -20, 0, 20),
+        Position          = UDim2.new(0, 12, 0, 6),
         BackgroundTransparency = 1,
         Text              = title,
-        TextColor3        = accentColor,
+        TextColor3        = accent,
         Font              = Enum.Font.GothamBold,
         TextSize          = 13,
         TextXAlignment    = Enum.TextXAlignment.Left,
-        ZIndex            = 102,
-        Parent            = inner,
+        ZIndex            = 202,
+        Parent            = card,
     })
-
-    local msgLabel = GUILib.Create("TextLabel", {
-        Size              = UDim2.new(1, 0, 0, 0),
-        Position          = UDim2.new(0, 0, 0, 20),
-        AutomaticSize     = Enum.AutomaticSize.Y,
+    Create("TextLabel", {
+        Size              = UDim2.new(1, -20, 0, 18),
+        Position          = UDim2.new(0, 12, 0, 26),
         BackgroundTransparency = 1,
-        Text              = message,
-        TextColor3        = Theme.TextSecondary,
+        Text              = msg,
+        TextColor3        = Color3.fromRGB(160, 170, 200),
         Font              = Enum.Font.Gotham,
-        TextSize          = 12,
+        TextSize          = 11,
         TextWrapped       = true,
         TextXAlignment    = Enum.TextXAlignment.Left,
-        ZIndex            = 102,
-        Parent            = inner,
+        ZIndex            = 202,
+        Parent            = card,
     })
 
-    -- Progress bar
-    local progressBg = GUILib.Create("Frame", {
-        Size             = UDim2.new(1, 0, 0, 2),
-        Position         = UDim2.new(0, 0, 1, -2),
-        BackgroundColor3 = Theme.Border,
-        ZIndex           = 102,
-        Parent           = notif,
-    })
+    card.BackgroundTransparency = 1
+    Tween(card, { BackgroundTransparency = 0.15 }, 0.3)
 
-    local progressBar = GUILib.Create("Frame", {
-        Size             = UDim2.new(1, 0, 1, 0),
-        BackgroundColor3 = accentColor,
-        ZIndex           = 103,
-        Parent           = progressBg,
-    })
-
-    -- Animate in
-    notif.BackgroundTransparency = 1
-    GUILib.Tween(notif, { BackgroundTransparency = 0 }, 0.3)
-
-    -- Progress tween
-    GUILib.Tween(progressBar, { Size = UDim2.new(0, 0, 1, 0) }, duration, Enum.EasingStyle.Linear, Enum.EasingDirection.Out)
-
-    task.delay(duration, function()
-        GUILib.Tween(notif, { BackgroundTransparency = 1 }, 0.3)
-        task.wait(0.35)
-        notif:Destroy()
+    task.delay(dur, function()
+        Tween(card, { BackgroundTransparency = 1 }, 0.25)
+        task.wait(0.3)
+        card:Destroy()
     end)
 end
 
 -- ============================================================
---                   MAIN WINDOW FRAME
+--                    MAIN WINDOW
 -- ============================================================
 
-local MainWindow = GUILib.Create("Frame", {
-    Name             = "MainWindow",
-    Size             = UDim2.new(0, 680, 0, 500),
-    Position         = UDim2.new(0.5, -340, 0.5, -250),
-    BackgroundColor3 = Theme.Background,
-    ClipsDescendants = false,
-    ZIndex           = 10,
-    Parent           = ScreenGui,
-})
-GUILib.Corner(MainWindow, 12)
-GUILib.Stroke(MainWindow, Theme.Border, 1)
+local WIN_W = 620
+local WIN_H = 460
 
--- Glow shadow effect
-local shadow = GUILib.Create("ImageLabel", {
-    Name              = "Shadow",
-    Size              = UDim2.new(1, 50, 1, 50),
-    Position          = UDim2.new(0, -25, 0, -25),
-    BackgroundTransparency = 1,
-    Image             = "rbxassetid://5028857084",
-    ImageColor3       = Color3.fromRGB(0, 0, 0),
-    ImageTransparency = 0.6,
-    ScaleType         = Enum.ScaleType.Slice,
-    SliceCenter       = Rect.new(24, 24, 276, 276),
-    ZIndex            = 9,
-    Parent            = MainWindow,
+local Window = Create("Frame", {
+    Name                  = "Window",
+    Size                  = UDim2.new(0, WIN_W, 0, WIN_H),
+    Position              = UDim2.new(0.5, -WIN_W/2, 0.5, -WIN_H/2),
+    BackgroundColor3      = Color3.fromRGB(8, 10, 18),
+    BackgroundTransparency= 0.22,
+    ClipsDescendants      = false,
+    ZIndex                = 10,
+    Parent                = Root,
+})
+Corner(Window, 12)
+Create("UIStroke", {
+    Color        = Color3.fromRGB(50, 60, 100),
+    Thickness    = 1,
+    Transparency = 0.3,
+    Parent       = Window,
 })
 
 -- ============================================================
---                    TITLE BAR
+--              DRAG LOGIC (Fixed & Reliable)
 -- ============================================================
 
-local TitleBar = GUILib.Create("Frame", {
-    Name             = "TitleBar",
-    Size             = UDim2.new(1, 0, 0, 48),
-    BackgroundColor3 = Theme.Surface,
-    ZIndex           = 11,
-    Parent           = MainWindow,
+local dragging    = false
+local dragOrigin  = nil
+local winOrigin   = nil
+
+-- ============================================================
+--                     TITLE BAR
+-- ============================================================
+
+local TitleBar = Create("Frame", {
+    Name                  = "TitleBar",
+    Size                  = UDim2.new(1, 0, 0, 44),
+    BackgroundColor3      = Color3.fromRGB(12, 15, 26),
+    BackgroundTransparency= 0.1,
+    ZIndex                = 11,
+    Parent                = Window,
 })
-GUILib.Create("UICorner", {
-    CornerRadius = UDim.new(0, 12),
-    Parent       = TitleBar,
-})
--- Bottom fill to hide bottom-rounded corners of titlebar
-GUILib.Create("Frame", {
+-- Round only top corners via a frame covering the bottom gap
+Create("UICorner", { CornerRadius = UDim.new(0, 12), Parent = TitleBar })
+Create("Frame", {
     Size             = UDim2.new(1, 0, 0, 12),
     Position         = UDim2.new(0, 0, 1, -12),
-    BackgroundColor3 = Theme.Surface,
+    BackgroundColor3 = Color3.fromRGB(12, 15, 26),
+    BackgroundTransparency = 0.1,
     BorderSizePixel  = 0,
     ZIndex           = 11,
     Parent           = TitleBar,
 })
-GUILib.Stroke(TitleBar, Theme.Border, 1)
+Create("UIStroke", {
+    Color        = Color3.fromRGB(50, 60, 100),
+    Thickness    = 1,
+    Transparency = 0.5,
+    Parent       = TitleBar,
+})
 
--- Logo accent dot
-local logoDot = GUILib.Create("Frame", {
+-- Accent dot + pulse
+local ADot = Create("Frame", {
     Size             = UDim2.new(0, 8, 0, 8),
     Position         = UDim2.new(0, 14, 0.5, -4),
-    BackgroundColor3 = Theme.Accent,
+    BackgroundColor3 = Color3.fromRGB(80, 140, 255),
+    ZIndex           = 13,
+    Parent           = TitleBar,
+})
+Corner(ADot, 4)
+
+local APulse = Create("Frame", {
+    Size             = UDim2.new(0, 18, 0, 18),
+    Position         = UDim2.new(0, 9, 0.5, -9),
+    BackgroundColor3 = Color3.fromRGB(80, 140, 255),
+    BackgroundTransparency = 0.7,
     ZIndex           = 12,
     Parent           = TitleBar,
 })
-GUILib.Corner(logoDot, 4)
+Corner(APulse, 9)
 
--- Pulsing glow
-local dotGlow = GUILib.Create("Frame", {
-    Size             = UDim2.new(0, 16, 0, 16),
-    Position         = UDim2.new(0, 10, 0.5, -8),
-    BackgroundColor3 = Theme.Accent,
-    BackgroundTransparency = 0.7,
-    ZIndex           = 11,
-    Parent           = TitleBar,
-})
-GUILib.Corner(dotGlow, 8)
+-- Animate pulse
+task.spawn(function()
+    while true do
+        Tween(APulse, { BackgroundTransparency = 0.4, Size = UDim2.new(0, 22, 0, 22), Position = UDim2.new(0, 7, 0.5, -11) }, 0.7, Enum.EasingStyle.Sine)
+        task.wait(0.7)
+        Tween(APulse, { BackgroundTransparency = 0.8, Size = UDim2.new(0, 14, 0, 14), Position = UDim2.new(0, 11, 0.5, -7) }, 0.7, Enum.EasingStyle.Sine)
+        task.wait(0.7)
+    end
+end)
 
--- Title text
-local TitleLabel = GUILib.Create("TextLabel", {
-    Size              = UDim2.new(0, 240, 1, 0),
+Create("TextLabel", {
+    Size              = UDim2.new(0, 200, 1, 0),
     Position          = UDim2.new(0, 30, 0, 0),
     BackgroundTransparency = 1,
     Text              = "Geek Workplace",
-    TextColor3        = Theme.TextWhite,
+    TextColor3        = Color3.fromRGB(220, 228, 255),
     Font              = Enum.Font.GothamBold,
-    TextSize          = 16,
+    TextSize          = 15,
     TextXAlignment    = Enum.TextXAlignment.Left,
-    ZIndex            = 12,
+    ZIndex            = 13,
     Parent            = TitleBar,
 })
 
-local SubLabel = GUILib.Create("TextLabel", {
-    Size              = UDim2.new(0, 240, 1, 0),
-    Position          = UDim2.new(0, 140, 0, 0),
+Create("TextLabel", {
+    Size              = UDim2.new(0, 60, 1, 0),
+    Position          = UDim2.new(0, 175, 0, 0),
     BackgroundTransparency = 1,
-    Text              = "v2.0.0",
-    TextColor3        = Theme.TextDim,
+    Text              = "v3.0",
+    TextColor3        = Color3.fromRGB(60, 80, 130),
     Font              = Enum.Font.Gotham,
-    TextSize          = 12,
-    TextXAlignment    = Enum.TextXAlignment.Left,
-    ZIndex            = 12,
+    TextSize          = 11,
+    ZIndex            = 13,
     Parent            = TitleBar,
 })
 
--- Window Controls
-local ControlsFrame = GUILib.Create("Frame", {
-    Size              = UDim2.new(0, 80, 0, 28),
-    Position          = UDim2.new(1, -90, 0.5, -14),
-    BackgroundTransparency = 1,
-    ZIndex            = 12,
-    Parent            = TitleBar,
-})
-GUILib.Create("UIListLayout", {
-    FillDirection       = Enum.FillDirection.Horizontal,
-    HorizontalAlignment = Enum.HorizontalAlignment.Right,
-    VerticalAlignment   = Enum.VerticalAlignment.Center,
-    Padding             = UDim.new(0, 6),
-    Parent              = ControlsFrame,
-})
-
-local function MakeWindowBtn(color, symbol)
-    local btn = GUILib.Create("TextButton", {
-        Size             = UDim2.new(0, 22, 0, 22),
-        BackgroundColor3 = color,
-        Text             = symbol,
-        TextColor3       = Theme.Background,
+-- Window control buttons
+local function WinBtn(xOff, bg, sym)
+    local b = Create("TextButton", {
+        Size             = UDim2.new(0, 20, 0, 20),
+        Position         = UDim2.new(1, xOff, 0.5, -10),
+        BackgroundColor3 = bg,
+        Text             = sym,
+        TextColor3       = Color3.fromRGB(255, 255, 255),
         Font             = Enum.Font.GothamBold,
         TextSize         = 11,
-        ZIndex           = 13,
-        Parent           = ControlsFrame,
+        ZIndex           = 14,
+        Parent           = TitleBar,
     })
-    GUILib.Corner(btn, 11)
-    return btn
+    Corner(b, 10)
+    return b
 end
 
-local MinimizeBtn = MakeWindowBtn(Theme.Warning, "-")
-local CloseBtn    = MakeWindowBtn(Theme.Danger,  "x")
+local CloseBtn    = WinBtn(-26, Color3.fromRGB(200, 60,  60),  "x")
+local MinBtn      = WinBtn(-52, Color3.fromRGB(200, 160, 40),  "-")
 
--- Draggable via TitleBar
-GUILib.MakeDraggable(MainWindow, TitleBar)
+-- Close
+CloseBtn.MouseButton1Click:Connect(function()
+    Tween(Window, { BackgroundTransparency = 1, Size = UDim2.new(0, WIN_W, 0, 0) }, 0.2)
+    task.delay(0.22, function() Root:Destroy() end)
+end)
+
+-- Minimize
+local minimized = false
+MinBtn.MouseButton1Click:Connect(function()
+    minimized = not minimized
+    if minimized then
+        Tween(Window, { Size = UDim2.new(0, WIN_W, 0, 44) }, 0.25)
+        MinBtn.Text = "+"
+    else
+        Tween(Window, { Size = UDim2.new(0, WIN_W, 0, WIN_H) }, 0.25)
+        MinBtn.Text = "-"
+    end
+end)
+
+-- DRAG: Attach to TitleBar InputBegan/Changed
+TitleBar.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging   = true
+        dragOrigin = input.Position
+        winOrigin  = Window.Position
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+        local delta = input.Position - dragOrigin
+        Window.Position = UDim2.new(
+            winOrigin.X.Scale,
+            winOrigin.X.Offset + delta.X,
+            winOrigin.Y.Scale,
+            winOrigin.Y.Offset + delta.Y
+        )
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = false
+    end
+end)
+
+-- Toggle visibility with RightShift
+local guiVisible = true
+UserInputService.InputBegan:Connect(function(input, gp)
+    if gp then return end
+    if input.KeyCode == Config.General.MenuKey then
+        guiVisible = not guiVisible
+        Window.Visible = guiVisible
+    end
+end)
 
 -- ============================================================
---                   SIDEBAR (TABS)
+--                  SIDEBAR
 -- ============================================================
 
-local Sidebar = GUILib.Create("Frame", {
-    Name             = "Sidebar",
-    Size             = UDim2.new(0, 160, 1, -48),
-    Position         = UDim2.new(0, 0, 0, 48),
-    BackgroundColor3 = Theme.Surface,
-    ZIndex           = 11,
-    Parent           = MainWindow,
+local Sidebar = Create("Frame", {
+    Name                  = "Sidebar",
+    Size                  = UDim2.new(0, 150, 1, -44),
+    Position              = UDim2.new(0, 0, 0, 44),
+    BackgroundColor3      = Color3.fromRGB(10, 13, 22),
+    BackgroundTransparency= 0.2,
+    ZIndex                = 11,
+    Parent                = Window,
 })
-GUILib.Create("Frame", {
-    Size             = UDim2.new(0, 12, 1, 0),
-    Position         = UDim2.new(1, -12, 0, 0),
-    BackgroundColor3 = Theme.Surface,
+-- Divider
+Create("Frame", {
+    Size             = UDim2.new(0, 1, 1, -44),
+    Position         = UDim2.new(0, 150, 0, 44),
+    BackgroundColor3 = Color3.fromRGB(40, 50, 90),
+    BackgroundTransparency = 0.4,
+    ZIndex           = 11,
+    Parent           = Window,
+})
+-- Fill bottom-left corner of sidebar
+local SBFill = Create("Frame", {
+    Size             = UDim2.new(0, 12, 0, 12),
+    Position         = UDim2.new(0, 0, 1, -12),
+    BackgroundColor3 = Color3.fromRGB(10, 13, 22),
+    BackgroundTransparency = 0.2,
     BorderSizePixel  = 0,
     ZIndex           = 11,
-    Parent           = Sidebar,
+    Parent           = Window,
 })
 
-local SidebarList = GUILib.Create("ScrollingFrame", {
-    Size              = UDim2.new(1, 0, 1, -10),
-    Position          = UDim2.new(0, 0, 0, 10),
-    BackgroundTransparency = 1,
-    ScrollBarThickness= 0,
-    CanvasSize        = UDim2.new(0, 0, 0, 0),
-    AutomaticCanvasSize = Enum.AutomaticSize.Y,
-    ZIndex            = 12,
-    Parent            = Sidebar,
+local SideScroll = Create("ScrollingFrame", {
+    Size                  = UDim2.new(1, 0, 1, -10),
+    Position              = UDim2.new(0, 0, 0, 8),
+    BackgroundTransparency= 1,
+    ScrollBarThickness    = 0,
+    CanvasSize            = UDim2.new(0, 0, 0, 0),
+    AutomaticCanvasSize   = Enum.AutomaticSize.Y,
+    ZIndex                = 12,
+    Parent                = Sidebar,
 })
-GUILib.Padding(SidebarList, 0, 8, 8, 0, 0)
-GUILib.ListLayout(SidebarList, nil, 3)
-
--- Divider line between sidebar and content
-GUILib.Create("Frame", {
-    Size             = UDim2.new(0, 1, 1, -48),
-    Position         = UDim2.new(0, 160, 0, 48),
-    BackgroundColor3 = Theme.Border,
-    ZIndex           = 11,
-    Parent           = MainWindow,
-})
+Padding(SideScroll, 7)
+VList(SideScroll, 3)
 
 -- ============================================================
---                  CONTENT AREA
+--               CONTENT AREA
 -- ============================================================
 
-local ContentArea = GUILib.Create("Frame", {
-    Name             = "ContentArea",
-    Size             = UDim2.new(1, -162, 1, -48),
-    Position         = UDim2.new(0, 162, 0, 48),
-    BackgroundTransparency = 1,
-    ClipsDescendants = true,
-    ZIndex           = 11,
-    Parent           = MainWindow,
+local ContentArea = Create("Frame", {
+    Name                  = "ContentArea",
+    Size                  = UDim2.new(1, -152, 1, -92),
+    Position              = UDim2.new(0, 152, 0, 44),
+    BackgroundTransparency= 1,
+    ClipsDescendants      = true,
+    ZIndex                = 11,
+    Parent                = Window,
 })
 
 -- ============================================================
---               TAB / SECTION SYSTEM
+--               TAB SYSTEM (3 tabs only)
 -- ============================================================
 
-local Tabs = {}
-local ActiveTab = nil
-
-local TAB_DEFS = {
-    { name = "Dashboard",  icon = "D" },
-    { name = "ESP",        icon = "E" },
-    { name = "Silent Aim", icon = "S" },
-    { name = "CamLock",    icon = "C" },
-    { name = "AimLock",    icon = "A" },
-    { name = "Anti-Lag",   icon = "L" },
-    { name = "Clean Mode", icon = "M" },
-    { name = "FPS/Ping",   icon = "F" },
-    { name = "Commands",   icon = ">" },
-    { name = "Settings",   icon = "G" },
+local TABS = {
+    { name = "Dashboard", icon = "D" },
+    { name = "Commands",  icon = ">" },
+    { name = "Settings",  icon = "G" },
 }
 
-local function CreateTabButton(tabDef)
-    local btn = GUILib.Create("TextButton", {
-        Name             = tabDef.name,
-        Size             = UDim2.new(1, 0, 0, 38),
-        BackgroundColor3 = Theme.Surface,
-        BackgroundTransparency = 1,
-        Text             = "",
-        ZIndex           = 13,
-        Parent           = SidebarList,
-    })
-    GUILib.Corner(btn, 8)
+local TabData    = {}
+local ActiveTab  = nil
 
-    local iconBox = GUILib.Create("Frame", {
-        Size             = UDim2.new(0, 24, 0, 24),
-        Position         = UDim2.new(0, 10, 0.5, -12),
-        BackgroundColor3 = Theme.AccentDim,
-        BackgroundTransparency = 0.7,
+local function MakeTabBtn(def)
+    local btn = Create("TextButton", {
+        Size                  = UDim2.new(1, 0, 0, 36),
+        BackgroundColor3      = Color3.fromRGB(80, 140, 255),
+        BackgroundTransparency= 1,
+        Text                  = "",
+        ZIndex                = 13,
+        Parent                = SideScroll,
+    })
+    Corner(btn, 7)
+
+    local iconF = Create("Frame", {
+        Size             = UDim2.new(0, 22, 0, 22),
+        Position         = UDim2.new(0, 8, 0.5, -11),
+        BackgroundColor3 = Color3.fromRGB(80, 140, 255),
+        BackgroundTransparency = 0.75,
         ZIndex           = 14,
         Parent           = btn,
     })
-    GUILib.Corner(iconBox, 6)
+    Corner(iconF, 6)
 
-    local iconLabel = GUILib.Create("TextLabel", {
+    Create("TextLabel", {
         Size              = UDim2.new(1, 0, 1, 0),
         BackgroundTransparency = 1,
-        Text              = tabDef.icon,
-        TextColor3        = Theme.TextSecondary,
+        Text              = def.icon,
+        TextColor3        = Color3.fromRGB(130, 155, 210),
         Font              = Enum.Font.GothamBold,
-        TextSize          = 12,
+        TextSize          = 11,
         ZIndex            = 15,
-        Parent            = iconBox,
+        Parent            = iconF,
     })
 
-    local nameLabel = GUILib.Create("TextLabel", {
-        Size              = UDim2.new(1, -46, 1, 0),
-        Position          = UDim2.new(0, 42, 0, 0),
+    local nameL = Create("TextLabel", {
+        Size              = UDim2.new(1, -40, 1, 0),
+        Position          = UDim2.new(0, 36, 0, 0),
         BackgroundTransparency = 1,
-        Text              = tabDef.name,
-        TextColor3        = Theme.TextSecondary,
+        Text              = def.name,
+        TextColor3        = Color3.fromRGB(120, 140, 190),
         Font              = Enum.Font.Gotham,
         TextSize          = 13,
         TextXAlignment    = Enum.TextXAlignment.Left,
@@ -569,191 +1076,167 @@ local function CreateTabButton(tabDef)
         Parent            = btn,
     })
 
-    -- Active indicator
-    local activeBar = GUILib.Create("Frame", {
-        Size             = UDim2.new(0, 3, 0, 20),
-        Position         = UDim2.new(1, -5, 0.5, -10),
-        BackgroundColor3 = Theme.Accent,
+    local activePip = Create("Frame", {
+        Size             = UDim2.new(0, 3, 0, 18),
+        Position         = UDim2.new(1, -6, 0.5, -9),
+        BackgroundColor3 = Color3.fromRGB(80, 140, 255),
         BackgroundTransparency = 1,
         ZIndex           = 14,
         Parent           = btn,
     })
-    GUILib.Corner(activeBar, 2)
+    Corner(activePip, 2)
 
-    return btn, nameLabel, iconLabel, iconBox, activeBar
-end
-
-local function SetActiveTab(tabName)
-    for name, tabData in pairs(Tabs) do
-        local isActive = (name == tabName)
-
-        if isActive then
-            GUILib.Tween(tabData.Btn, {
-                BackgroundTransparency = 0.85,
-                BackgroundColor3       = Theme.Accent,
-            }, 0.2)
-            GUILib.Tween(tabData.NameLabel, { TextColor3 = Theme.TextWhite }, 0.2)
-            GUILib.Tween(tabData.IconLabel, { TextColor3 = Theme.AccentGlow }, 0.2)
-            GUILib.Tween(tabData.IconBox,   { BackgroundTransparency = 0.5  }, 0.2)
-            GUILib.Tween(tabData.ActiveBar, { BackgroundTransparency = 0    }, 0.2)
-            tabData.Page.Visible = true
-        else
-            GUILib.Tween(tabData.Btn, {
-                BackgroundTransparency = 1,
-                BackgroundColor3       = Theme.Surface,
-            }, 0.2)
-            GUILib.Tween(tabData.NameLabel, { TextColor3 = Theme.TextSecondary }, 0.2)
-            GUILib.Tween(tabData.IconLabel, { TextColor3 = Theme.TextSecondary }, 0.2)
-            GUILib.Tween(tabData.IconBox,   { BackgroundTransparency = 0.7     }, 0.2)
-            GUILib.Tween(tabData.ActiveBar, { BackgroundTransparency = 1       }, 0.2)
-            tabData.Page.Visible = false
-        end
-    end
-    ActiveTab = tabName
-end
-
--- Create all tab pages
-local TabPages = {}
-for _, def in ipairs(TAB_DEFS) do
-    local btn, nameLabel, iconLabel, iconBox, activeBar = CreateTabButton(def)
-
-    local page = GUILib.Create("ScrollingFrame", {
-        Name              = def.name .. "_Page",
-        Size              = UDim2.new(1, -6, 1, -14),
-        Position          = UDim2.new(0, 0, 0, 8),
-        BackgroundTransparency = 1,
-        ScrollBarThickness= 3,
-        ScrollBarImageColor3 = Theme.ScrollBar,
-        CanvasSize        = UDim2.new(0, 0, 0, 0),
-        AutomaticCanvasSize = Enum.AutomaticSize.Y,
-        Visible           = false,
-        ZIndex            = 12,
-        Parent            = ContentArea,
+    -- Page scroll
+    local page = Create("ScrollingFrame", {
+        Name                  = def.name .. "_Page",
+        Size                  = UDim2.new(1, -4, 1, 0),
+        Position              = UDim2.new(0, 0, 0, 0),
+        BackgroundTransparency= 1,
+        ScrollBarThickness    = 3,
+        ScrollBarImageColor3  = Color3.fromRGB(50, 65, 110),
+        CanvasSize            = UDim2.new(0, 0, 0, 0),
+        AutomaticCanvasSize   = Enum.AutomaticSize.Y,
+        Visible               = false,
+        ZIndex                = 12,
+        Parent                = ContentArea,
     })
-    GUILib.Padding(page, 0, 0, 10, 6, 10)
-    GUILib.ListLayout(page, nil, 8)
+    Padding(page, 10)
+    VList(page, 7)
 
-    Tabs[def.name] = {
-        Btn         = btn,
-        NameLabel   = nameLabel,
-        IconLabel   = iconLabel,
-        IconBox     = iconBox,
-        ActiveBar   = activeBar,
-        Page        = page,
+    TabData[def.name] = {
+        Btn       = btn,
+        NameLabel = nameL,
+        Pip       = activePip,
+        IconFrame = iconF,
+        Page      = page,
     }
-    TabPages[def.name] = page
 
-    btn.MouseButton1Click:Connect(function()
-        SetActiveTab(def.name)
-    end)
+    btn.MouseButton1Click:Connect(function() SetTab(def.name) end)
 
     btn.MouseEnter:Connect(function()
         if ActiveTab ~= def.name then
-            GUILib.Tween(btn, { BackgroundTransparency = 0.95 }, 0.1)
+            Tween(btn, { BackgroundTransparency = 0.9 }, 0.12)
         end
     end)
     btn.MouseLeave:Connect(function()
         if ActiveTab ~= def.name then
-            GUILib.Tween(btn, { BackgroundTransparency = 1 }, 0.1)
+            Tween(btn, { BackgroundTransparency = 1 }, 0.12)
         end
     end)
 end
 
--- ============================================================
---               COMPONENT BUILDERS
--- ============================================================
-
--- SECTION HEADER
-local function AddSection(page, label)
-    local container = GUILib.Create("Frame", {
-        Size              = UDim2.new(1, 0, 0, 28),
-        BackgroundTransparency = 1,
-        ZIndex            = 13,
-        Parent            = page,
-    })
-
-    GUILib.Create("TextLabel", {
-        Size              = UDim2.new(0, 120, 1, 0),
-        BackgroundTransparency = 1,
-        Text              = label:upper(),
-        TextColor3        = Theme.Accent,
-        Font              = Enum.Font.GothamBold,
-        TextSize          = 10,
-        TextXAlignment    = Enum.TextXAlignment.Left,
-        ZIndex            = 14,
-        Parent            = container,
-    })
-
-    local line = GUILib.Create("Frame", {
-        Size             = UDim2.new(1, -130, 0, 1),
-        Position         = UDim2.new(0, 125, 0.5, 0),
-        BackgroundColor3 = Theme.Border,
-        ZIndex           = 13,
-        Parent           = container,
-    })
+function SetTab(name)
+    for k, d in pairs(TabData) do
+        local on = k == name
+        if on then
+            Tween(d.Btn,       { BackgroundTransparency = 0.82 }, 0.18)
+            Tween(d.NameLabel, { TextColor3 = Color3.fromRGB(210, 225, 255) }, 0.18)
+            Tween(d.Pip,       { BackgroundTransparency = 0 }, 0.18)
+            Tween(d.IconFrame, { BackgroundTransparency = 0.55 }, 0.18)
+            d.Page.Visible = true
+        else
+            Tween(d.Btn,       { BackgroundTransparency = 1 }, 0.18)
+            Tween(d.NameLabel, { TextColor3 = Color3.fromRGB(120, 140, 190) }, 0.18)
+            Tween(d.Pip,       { BackgroundTransparency = 1 }, 0.18)
+            Tween(d.IconFrame, { BackgroundTransparency = 0.75 }, 0.18)
+            d.Page.Visible = false
+        end
+    end
+    ActiveTab = name
 end
 
--- TOGGLE COMPONENT
-local function AddToggle(page, label, description, default, callback)
-    local state = default or false
+for _, def in ipairs(TABS) do MakeTabBtn(def) end
 
-    local row = GUILib.Create("Frame", {
-        Size             = UDim2.new(1, 0, 0, 52),
-        BackgroundColor3 = Theme.SurfaceAlt,
-        ZIndex           = 13,
-        Parent           = page,
+-- ============================================================
+--             COMPONENT BUILDERS
+-- ============================================================
+
+local function Section(page, lbl)
+    local row = Create("Frame", {
+        Size                  = UDim2.new(1, 0, 0, 22),
+        BackgroundTransparency= 1,
+        ZIndex                = 13,
+        Parent                = page,
     })
-    GUILib.Corner(row, 8)
-    GUILib.Stroke(row, Theme.Border, 1)
-
-    local labelEl = GUILib.Create("TextLabel", {
-        Size              = UDim2.new(1, -80, 0, 22),
-        Position          = UDim2.new(0, 12, 0, 8),
+    Create("TextLabel", {
+        Size              = UDim2.new(0, 90, 1, 0),
         BackgroundTransparency = 1,
-        Text              = label,
-        TextColor3        = Theme.TextPrimary,
-        Font              = Enum.Font.GothamSemibold,
-        TextSize          = 13,
+        Text              = lbl:upper(),
+        TextColor3        = Color3.fromRGB(80, 130, 255),
+        Font              = Enum.Font.GothamBold,
+        TextSize          = 9,
         TextXAlignment    = Enum.TextXAlignment.Left,
         ZIndex            = 14,
         Parent            = row,
     })
+    Create("Frame", {
+        Size             = UDim2.new(1, -100, 0, 1),
+        Position         = UDim2.new(0, 96, 0.5, 0),
+        BackgroundColor3 = Color3.fromRGB(30, 40, 80),
+        ZIndex           = 13,
+        Parent           = row,
+    })
+end
 
-    if description and description ~= "" then
-        GUILib.Create("TextLabel", {
-            Size              = UDim2.new(1, -80, 0, 16),
-            Position          = UDim2.new(0, 12, 0, 28),
+local function Toggle(page, lbl, desc, default, cb)
+    local state = default or false
+
+    local row = Create("Frame", {
+        Size                  = UDim2.new(1, 0, 0, 48),
+        BackgroundColor3      = Color3.fromRGB(14, 18, 32),
+        BackgroundTransparency= 0.3,
+        ZIndex                = 13,
+        Parent                = page,
+    })
+    Corner(row, 8)
+    Create("UIStroke", { Color = Color3.fromRGB(35, 45, 80), Thickness = 1, Transparency = 0.3, Parent = row })
+
+    Create("TextLabel", {
+        Size              = UDim2.new(1, -60, 0, 20),
+        Position          = UDim2.new(0, 10, 0, 7),
+        BackgroundTransparency = 1,
+        Text              = lbl,
+        TextColor3        = Color3.fromRGB(205, 215, 240),
+        Font              = Enum.Font.GothamSemibold,
+        TextSize          = 12,
+        TextXAlignment    = Enum.TextXAlignment.Left,
+        ZIndex            = 14,
+        Parent            = row,
+    })
+    if desc and desc ~= "" then
+        Create("TextLabel", {
+            Size              = UDim2.new(1, -60, 0, 14),
+            Position          = UDim2.new(0, 10, 0, 26),
             BackgroundTransparency = 1,
-            Text              = description,
-            TextColor3        = Theme.TextDim,
+            Text              = desc,
+            TextColor3        = Color3.fromRGB(70, 85, 130),
             Font              = Enum.Font.Gotham,
-            TextSize          = 11,
+            TextSize          = 10,
             TextXAlignment    = Enum.TextXAlignment.Left,
             ZIndex            = 14,
             Parent            = row,
         })
     end
 
-    -- Toggle switch
-    local switchBg = GUILib.Create("Frame", {
-        Size             = UDim2.new(0, 44, 0, 24),
-        Position         = UDim2.new(1, -56, 0.5, -12),
-        BackgroundColor3 = state and Theme.ToggleOn or Theme.ToggleOff,
+    local swBg = Create("Frame", {
+        Size             = UDim2.new(0, 40, 0, 22),
+        Position         = UDim2.new(1, -50, 0.5, -11),
+        BackgroundColor3 = state and Color3.fromRGB(60, 210, 110) or Color3.fromRGB(35, 40, 70),
         ZIndex           = 14,
         Parent           = row,
     })
-    GUILib.Corner(switchBg, 12)
+    Corner(swBg, 11)
 
-    local knob = GUILib.Create("Frame", {
-        Size             = UDim2.new(0, 18, 0, 18),
-        Position         = state and UDim2.new(0, 23, 0.5, -9) or UDim2.new(0, 3, 0.5, -9),
-        BackgroundColor3 = Theme.ToggleKnob,
+    local knob = Create("Frame", {
+        Size             = UDim2.new(0, 16, 0, 16),
+        Position         = state and UDim2.new(0, 21, 0.5, -8) or UDim2.new(0, 3, 0.5, -8),
+        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
         ZIndex           = 15,
-        Parent           = switchBg,
+        Parent           = swBg,
     })
-    GUILib.Corner(knob, 9)
+    Corner(knob, 8)
 
-    local clickArea = GUILib.Create("TextButton", {
+    local click = Create("TextButton", {
         Size              = UDim2.new(1, 0, 1, 0),
         BackgroundTransparency = 1,
         Text              = "",
@@ -761,567 +1244,674 @@ local function AddToggle(page, label, description, default, callback)
         Parent            = row,
     })
 
-    clickArea.MouseButton1Click:Connect(function()
+    click.MouseButton1Click:Connect(function()
         state = not state
-        GUILib.Tween(switchBg, { BackgroundColor3 = state and Theme.ToggleOn or Theme.ToggleOff }, 0.18)
-        GUILib.Tween(knob, { Position = state and UDim2.new(0, 23, 0.5, -9) or UDim2.new(0, 3, 0.5, -9) }, 0.18)
-        if callback then callback(state) end
+        Tween(swBg,  { BackgroundColor3 = state and Color3.fromRGB(60, 210, 110) or Color3.fromRGB(35, 40, 70) }, 0.16)
+        Tween(knob,  { Position = state and UDim2.new(0, 21, 0.5, -8) or UDim2.new(0, 3, 0.5, -8) }, 0.16)
+        if cb then cb(state) end
     end)
 
     return {
-        Set = function(val)
-            state = val
-            GUILib.Tween(switchBg, { BackgroundColor3 = state and Theme.ToggleOn or Theme.ToggleOff }, 0.18)
-            GUILib.Tween(knob, { Position = state and UDim2.new(0, 23, 0.5, -9) or UDim2.new(0, 3, 0.5, -9) }, 0.18)
+        Set = function(v)
+            state = v
+            Tween(swBg,  { BackgroundColor3 = state and Color3.fromRGB(60, 210, 110) or Color3.fromRGB(35, 40, 70) }, 0.16)
+            Tween(knob,  { Position = state and UDim2.new(0, 21, 0.5, -8) or UDim2.new(0, 3, 0.5, -8) }, 0.16)
         end,
         Get = function() return state end,
     }
 end
 
--- SLIDER COMPONENT
-local function AddSlider(page, label, min, max, default, callback, suffix)
-    local value = default or min
-    suffix = suffix or ""
-
-    local container = GUILib.Create("Frame", {
-        Size             = UDim2.new(1, 0, 0, 60),
-        BackgroundColor3 = Theme.SurfaceAlt,
-        ZIndex           = 13,
-        Parent           = page,
+local function Btn(page, lbl, desc, btnLbl, cb, color)
+    local row = Create("Frame", {
+        Size                  = UDim2.new(1, 0, 0, 48),
+        BackgroundColor3      = Color3.fromRGB(14, 18, 32),
+        BackgroundTransparency= 0.3,
+        ZIndex                = 13,
+        Parent                = page,
     })
-    GUILib.Corner(container, 8)
-    GUILib.Stroke(container, Theme.Border, 1)
+    Corner(row, 8)
+    Create("UIStroke", { Color = Color3.fromRGB(35, 45, 80), Thickness = 1, Transparency = 0.3, Parent = row })
 
-    local headerRow = GUILib.Create("Frame", {
-        Size              = UDim2.new(1, -20, 0, 26),
-        Position          = UDim2.new(0, 10, 0, 6),
+    Create("TextLabel", {
+        Size              = UDim2.new(1, -120, 0, 20),
+        Position          = UDim2.new(0, 10, 0, 7),
         BackgroundTransparency = 1,
-        ZIndex            = 14,
-        Parent            = container,
-    })
-
-    GUILib.Create("TextLabel", {
-        Size              = UDim2.new(0.7, 0, 1, 0),
-        BackgroundTransparency = 1,
-        Text              = label,
-        TextColor3        = Theme.TextPrimary,
+        Text              = lbl,
+        TextColor3        = Color3.fromRGB(205, 215, 240),
         Font              = Enum.Font.GothamSemibold,
-        TextSize          = 13,
-        TextXAlignment    = Enum.TextXAlignment.Left,
-        ZIndex            = 14,
-        Parent            = headerRow,
-    })
-
-    local valueLabel = GUILib.Create("TextLabel", {
-        Size              = UDim2.new(0.3, 0, 1, 0),
-        Position          = UDim2.new(0.7, 0, 0, 0),
-        BackgroundTransparency = 1,
-        Text              = tostring(value) .. suffix,
-        TextColor3        = Theme.Accent,
-        Font              = Enum.Font.GothamBold,
-        TextSize          = 13,
-        TextXAlignment    = Enum.TextXAlignment.Right,
-        ZIndex            = 14,
-        Parent            = headerRow,
-    })
-
-    -- Slider track
-    local trackBg = GUILib.Create("Frame", {
-        Size             = UDim2.new(1, -20, 0, 6),
-        Position         = UDim2.new(0, 10, 0, 42),
-        BackgroundColor3 = Theme.Border,
-        ZIndex           = 14,
-        Parent           = container,
-    })
-    GUILib.Corner(trackBg, 3)
-
-    local trackFill = GUILib.Create("Frame", {
-        Size             = UDim2.new((value - min) / (max - min), 0, 1, 0),
-        BackgroundColor3 = Theme.Accent,
-        ZIndex           = 15,
-        Parent           = trackBg,
-    })
-    GUILib.Corner(trackFill, 3)
-
-    local knob = GUILib.Create("Frame", {
-        Size             = UDim2.new(0, 14, 0, 14),
-        Position         = UDim2.new((value - min) / (max - min), -7, 0.5, -7),
-        BackgroundColor3 = Theme.TextWhite,
-        ZIndex           = 16,
-        Parent           = trackBg,
-    })
-    GUILib.Corner(knob, 7)
-
-    local isDragging = false
-
-    local function UpdateSlider(inputX)
-        local trackAbsPos  = trackBg.AbsolutePosition
-        local trackAbsSize = trackBg.AbsoluteSize
-        local alpha  = math.clamp((inputX - trackAbsPos.X) / trackAbsSize.X, 0, 1)
-        value        = math.floor(min + (max - min) * alpha)
-        valueLabel.Text = tostring(value) .. suffix
-        trackFill.Size  = UDim2.new(alpha, 0, 1, 0)
-        knob.Position   = UDim2.new(alpha, -7, 0.5, -7)
-        if callback then callback(value) end
-    end
-
-    trackBg.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 then
-            isDragging = true
-            UpdateSlider(input.Position.X)
-        end
-    end)
-
-    UserInputService.InputChanged:Connect(function(input)
-        if isDragging and input.UserInputType == Enum.UserInputType.MouseMovement then
-            UpdateSlider(input.Position.X)
-        end
-    end)
-
-    UserInputService.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 then
-            isDragging = false
-        end
-    end)
-end
-
--- DROPDOWN COMPONENT
-local function AddDropdown(page, label, options, default, callback)
-    local selected = default or options[1]
-    local isOpen   = false
-
-    local container = GUILib.Create("Frame", {
-        Size             = UDim2.new(1, 0, 0, 48),
-        BackgroundColor3 = Theme.SurfaceAlt,
-        ClipsDescendants = false,
-        ZIndex           = 13,
-        Parent           = page,
-    })
-    GUILib.Corner(container, 8)
-    GUILib.Stroke(container, Theme.Border, 1)
-
-    GUILib.Create("TextLabel", {
-        Size              = UDim2.new(0.5, 0, 1, 0),
-        Position          = UDim2.new(0, 12, 0, 0),
-        BackgroundTransparency = 1,
-        Text              = label,
-        TextColor3        = Theme.TextPrimary,
-        Font              = Enum.Font.GothamSemibold,
-        TextSize          = 13,
-        TextXAlignment    = Enum.TextXAlignment.Left,
-        ZIndex            = 14,
-        Parent            = container,
-    })
-
-    local selectBtn = GUILib.Create("TextButton", {
-        Size             = UDim2.new(0, 160, 0, 28),
-        Position         = UDim2.new(1, -168, 0.5, -14),
-        BackgroundColor3 = Theme.Surface,
-        Text             = selected,
-        TextColor3       = Theme.Accent,
-        Font             = Enum.Font.GothamSemibold,
-        TextSize         = 12,
-        ZIndex           = 14,
-        Parent           = container,
-    })
-    GUILib.Corner(selectBtn, 6)
-    GUILib.Stroke(selectBtn, Theme.BorderBright, 1)
-
-    local arrow = GUILib.Create("TextLabel", {
-        Size              = UDim2.new(0, 20, 1, 0),
-        Position          = UDim2.new(1, -22, 0, 0),
-        BackgroundTransparency = 1,
-        Text              = "v",
-        TextColor3        = Theme.TextSecondary,
-        Font              = Enum.Font.GothamBold,
-        TextSize          = 11,
-        ZIndex            = 15,
-        Parent            = selectBtn,
-    })
-
-    -- Dropdown list
-    local dropList = GUILib.Create("Frame", {
-        Size             = UDim2.new(0, 160, 0, #options * 30 + 8),
-        Position         = UDim2.new(1, -168, 0, 50),
-        BackgroundColor3 = Theme.Surface,
-        Visible          = false,
-        ZIndex           = 50,
-        Parent           = container,
-    })
-    GUILib.Corner(dropList, 8)
-    GUILib.Stroke(dropList, Theme.BorderBright, 1)
-    GUILib.Padding(dropList, 4)
-    GUILib.ListLayout(dropList, nil, 2)
-
-    for _, opt in ipairs(options) do
-        local optBtn = GUILib.Create("TextButton", {
-            Size             = UDim2.new(1, 0, 0, 28),
-            BackgroundColor3 = Theme.SurfaceAlt,
-            BackgroundTransparency = 1,
-            Text             = opt,
-            TextColor3       = opt == selected and Theme.Accent or Theme.TextSecondary,
-            Font             = Enum.Font.Gotham,
-            TextSize         = 12,
-            ZIndex           = 51,
-            Parent           = dropList,
-        })
-        GUILib.Corner(optBtn, 6)
-
-        optBtn.MouseEnter:Connect(function()
-            GUILib.Tween(optBtn, { BackgroundTransparency = 0.7 }, 0.1)
-        end)
-        optBtn.MouseLeave:Connect(function()
-            GUILib.Tween(optBtn, { BackgroundTransparency = 1 }, 0.1)
-        end)
-        optBtn.MouseButton1Click:Connect(function()
-            selected        = opt
-            selectBtn.Text  = opt
-            dropList.Visible = false
-            isOpen          = false
-            GUILib.Tween(arrow, { Rotation = 0 }, 0.15)
-            if callback then callback(selected) end
-        end)
-    end
-
-    selectBtn.MouseButton1Click:Connect(function()
-        isOpen           = not isOpen
-        dropList.Visible = isOpen
-        GUILib.Tween(arrow, { Rotation = isOpen and 180 or 0 }, 0.15)
-    end)
-end
-
--- BUTTON COMPONENT
-local function AddButton(page, label, description, btnText, callback, btnColor)
-    local row = GUILib.Create("Frame", {
-        Size             = UDim2.new(1, 0, 0, 52),
-        BackgroundColor3 = Theme.SurfaceAlt,
-        ZIndex           = 13,
-        Parent           = page,
-    })
-    GUILib.Corner(row, 8)
-    GUILib.Stroke(row, Theme.Border, 1)
-
-    GUILib.Create("TextLabel", {
-        Size              = UDim2.new(1, -130, 0, 22),
-        Position          = UDim2.new(0, 12, 0, 8),
-        BackgroundTransparency = 1,
-        Text              = label,
-        TextColor3        = Theme.TextPrimary,
-        Font              = Enum.Font.GothamSemibold,
-        TextSize          = 13,
+        TextSize          = 12,
         TextXAlignment    = Enum.TextXAlignment.Left,
         ZIndex            = 14,
         Parent            = row,
     })
-
-    if description and description ~= "" then
-        GUILib.Create("TextLabel", {
-            Size              = UDim2.new(1, -130, 0, 16),
-            Position          = UDim2.new(0, 12, 0, 28),
+    if desc and desc ~= "" then
+        Create("TextLabel", {
+            Size              = UDim2.new(1, -120, 0, 14),
+            Position          = UDim2.new(0, 10, 0, 26),
             BackgroundTransparency = 1,
-            Text              = description,
-            TextColor3        = Theme.TextDim,
+            Text              = desc,
+            TextColor3        = Color3.fromRGB(70, 85, 130),
             Font              = Enum.Font.Gotham,
-            TextSize          = 11,
+            TextSize          = 10,
             TextXAlignment    = Enum.TextXAlignment.Left,
             ZIndex            = 14,
             Parent            = row,
         })
     end
 
-    local btn = GUILib.Create("TextButton", {
-        Size             = UDim2.new(0, 100, 0, 30),
-        Position         = UDim2.new(1, -112, 0.5, -15),
-        BackgroundColor3 = btnColor or Theme.Accent,
-        Text             = btnText or "Run",
-        TextColor3       = Theme.TextWhite,
+    local b = Create("TextButton", {
+        Size             = UDim2.new(0, 90, 0, 28),
+        Position         = UDim2.new(1, -100, 0.5, -14),
+        BackgroundColor3 = color or Color3.fromRGB(70, 130, 255),
+        Text             = btnLbl or "Run",
+        TextColor3       = Color3.fromRGB(255, 255, 255),
         Font             = Enum.Font.GothamBold,
         TextSize         = 12,
         ZIndex           = 14,
         Parent           = row,
     })
-    GUILib.Corner(btn, 6)
+    Corner(b, 6)
 
-    btn.MouseButton1Click:Connect(function()
-        GUILib.Tween(btn, { BackgroundTransparency = 0.3 }, 0.1)
-        task.delay(0.1, function()
-            GUILib.Tween(btn, { BackgroundTransparency = 0 }, 0.1)
-        end)
-        if callback then callback() end
+    b.MouseButton1Click:Connect(function()
+        Tween(b, { BackgroundTransparency = 0.4 }, 0.08)
+        task.delay(0.15, function() Tween(b, { BackgroundTransparency = 0 }, 0.12) end)
+        if cb then cb() end
     end)
 end
 
--- INFO LABEL
-local function AddInfo(page, text)
-    local label = GUILib.Create("TextLabel", {
-        Size              = UDim2.new(1, 0, 0, 0),
-        AutomaticSize     = Enum.AutomaticSize.Y,
-        BackgroundColor3  = Theme.SurfaceAlt,
-        Text              = text,
-        TextColor3        = Theme.TextSecondary,
-        Font              = Enum.Font.Gotham,
-        TextSize          = 12,
-        TextWrapped       = true,
-        TextXAlignment    = Enum.TextXAlignment.Left,
-        ZIndex            = 13,
-        Parent            = page,
+local function InfoBox(page, txt)
+    local f = Create("TextLabel", {
+        Size                  = UDim2.new(1, 0, 0, 0),
+        AutomaticSize         = Enum.AutomaticSize.Y,
+        BackgroundColor3      = Color3.fromRGB(14, 18, 32),
+        BackgroundTransparency= 0.3,
+        Text                  = txt,
+        TextColor3            = Color3.fromRGB(110, 130, 180),
+        Font                  = Enum.Font.Gotham,
+        TextSize              = 11,
+        TextWrapped           = true,
+        TextXAlignment        = Enum.TextXAlignment.Left,
+        ZIndex                = 13,
+        Parent                = page,
     })
-    GUILib.Corner(label, 8)
-    GUILib.Padding(label, 10)
+    Corner(f, 8)
+    Padding(f, 10)
 end
 
 -- ============================================================
---            BUILD COMMAND INPUT BAR (Bottom)
+--                 COMMAND BAR (bottom)
 -- ============================================================
 
-local CmdBar = GUILib.Create("Frame", {
-    Name             = "CmdBar",
-    Size             = UDim2.new(1, -162, 0, 42),
-    Position         = UDim2.new(0, 162, 1, -42),
-    BackgroundColor3 = Theme.Surface,
-    ZIndex           = 20,
-    Parent           = MainWindow,
+local CmdBarFrame = Create("Frame", {
+    Name                  = "CmdBar",
+    Size                  = UDim2.new(1, -152, 0, 38),
+    Position              = UDim2.new(0, 152, 1, -46),
+    BackgroundColor3      = Color3.fromRGB(12, 16, 28),
+    BackgroundTransparency= 0.2,
+    ZIndex                = 20,
+    Parent                = Window,
 })
-GUILib.Create("UICorner", { CornerRadius = UDim.new(0, 12), Parent = CmdBar })
-GUILib.Create("Frame", {
-    Size             = UDim2.new(1, 0, 0, 12),
-    Position         = UDim2.new(0, 0, 0, 0),
-    BackgroundColor3 = Theme.Surface,
-    BorderSizePixel  = 0,
-    ZIndex           = 20,
-    Parent           = CmdBar,
-})
-GUILib.Stroke(CmdBar, Theme.BorderBright, 1)
-
--- Prefix label
-local CmdPrefix = GUILib.Create("TextLabel", {
-    Size              = UDim2.new(0, 44, 1, -2),
-    Position          = UDim2.new(0, 1, 0, 1),
-    BackgroundColor3  = Theme.AccentDim,
-    Text              = "!gw",
-    TextColor3        = Theme.AccentGlow,
-    Font              = Enum.Font.Code,
-    TextSize          = 14,
-    ZIndex            = 21,
-    Parent            = CmdBar,
-})
-GUILib.Create("UICorner", { CornerRadius = UDim.new(0, 10), Parent = CmdPrefix })
-
-local CmdInput = GUILib.Create("TextBox", {
-    Size              = UDim2.new(1, -100, 1, 0),
-    Position          = UDim2.new(0, 50, 0, 0),
-    BackgroundTransparency = 1,
-    Text              = "",
-    PlaceholderText   = "Type a command... (e.g. esp, silentaim, help)",
-    TextColor3        = Theme.TextPrimary,
-    PlaceholderColor3 = Theme.TextDim,
-    Font              = Enum.Font.Code,
-    TextSize          = 13,
-    TextXAlignment    = Enum.TextXAlignment.Left,
-    ClearTextOnFocus  = false,
-    ZIndex            = 21,
-    Parent            = CmdBar,
+Create("UICorner", { CornerRadius = UDim.new(0, 10), Parent = CmdBarFrame })
+Create("UIStroke", {
+    Color = Color3.fromRGB(60, 80, 150),
+    Thickness = 1,
+    Transparency = 0.4,
+    Parent = CmdBarFrame,
 })
 
-local RunBtn = GUILib.Create("TextButton", {
-    Size             = UDim2.new(0, 44, 0, 30),
-    Position         = UDim2.new(1, -48, 0.5, -15),
-    BackgroundColor3 = Theme.Accent,
+local CmdPrefix = Create("TextLabel", {
+    Size                  = UDim2.new(0, 42, 1, -6),
+    Position              = UDim2.new(0, 3, 0, 3),
+    BackgroundColor3      = Color3.fromRGB(50, 80, 180),
+    BackgroundTransparency= 0.4,
+    Text                  = "!gw",
+    TextColor3            = Color3.fromRGB(130, 175, 255),
+    Font                  = Enum.Font.Code,
+    TextSize              = 13,
+    ZIndex                = 21,
+    Parent                = CmdBarFrame,
+})
+Corner(CmdPrefix, 7)
+
+local CmdInput = Create("TextBox", {
+    Size                  = UDim2.new(1, -100, 1, 0),
+    Position              = UDim2.new(0, 50, 0, 0),
+    BackgroundTransparency= 1,
+    Text                  = "",
+    PlaceholderText       = "Type a command... (try: help)",
+    TextColor3            = Color3.fromRGB(200, 215, 255),
+    PlaceholderColor3     = Color3.fromRGB(55, 70, 115),
+    Font                  = Enum.Font.Code,
+    TextSize              = 12,
+    TextXAlignment        = Enum.TextXAlignment.Left,
+    ClearTextOnFocus      = false,
+    ZIndex                = 21,
+    Parent                = CmdBarFrame,
+})
+
+local RunCmdBtn = Create("TextButton", {
+    Size             = UDim2.new(0, 42, 0, 28),
+    Position         = UDim2.new(1, -46, 0.5, -14),
+    BackgroundColor3 = Color3.fromRGB(70, 130, 255),
     Text             = "RUN",
-    TextColor3       = Theme.TextWhite,
+    TextColor3       = Color3.fromRGB(255, 255, 255),
     Font             = Enum.Font.GothamBold,
-    TextSize         = 12,
+    TextSize         = 11,
     ZIndex           = 21,
-    Parent           = CmdBar,
+    Parent           = CmdBarFrame,
 })
-GUILib.Corner(RunBtn, 6)
-
--- Content area shrink to leave space for cmd bar
-ContentArea.Size     = UDim2.new(1, -162, 1, -96)
-ContentArea.Position = UDim2.new(0, 162, 0, 48)
+Corner(RunCmdBtn, 6)
 
 -- ============================================================
---               COMMAND DEFINITIONS & EXECUTOR
+--             COMMAND DEFINITIONS
 -- ============================================================
 
-local CommandList = {
-    { cmd = "esp",              desc = "Toggle Advanced ESP (box, health, name, tracers)",     category = "ESP",        action = function() Config.ESP.Enabled = not Config.ESP.Enabled; SendNotif("ESP", Config.ESP.Enabled and "Enabled" or "Disabled", Config.ESP.Enabled and "success" or "error") end },
-    { cmd = "box",              desc = "Toggle Box ESP",                                        category = "ESP",        action = function() Config.ESP.BoxESP = not Config.ESP.BoxESP; SendNotif("Box ESP", Config.ESP.BoxESP and "Enabled" or "Disabled", "info") end },
-    { cmd = "health",           desc = "Toggle Health Bar ESP",                                 category = "ESP",        action = function() Config.ESP.HealthBar = not Config.ESP.HealthBar; SendNotif("Health Bar", Config.ESP.HealthBar and "On" or "Off", "info") end },
-    { cmd = "tracer",           desc = "Toggle Tracer Lines ESP",                               category = "ESP",        action = function() Config.ESP.TracerESP = not Config.ESP.TracerESP; SendNotif("Tracers", Config.ESP.TracerESP and "On" or "Off", "info") end },
-    { cmd = "nameesp",          desc = "Toggle Name ESP labels",                                category = "ESP",        action = function() Config.ESP.NameESP = not Config.ESP.NameESP; SendNotif("Name ESP", Config.ESP.NameESP and "On" or "Off", "info") end },
-    { cmd = "skeleton",         desc = "Toggle Skeleton ESP",                                   category = "ESP",        action = function() Config.ESP.SkeletonESP = not Config.ESP.SkeletonESP; SendNotif("Skeleton ESP", Config.ESP.SkeletonESP and "On" or "Off", "info") end },
-    { cmd = "silentaim",        desc = "Toggle Silent Aim (FOV-based aimbot)",                  category = "Silent Aim", action = function() Config.SilentAim.Enabled = not Config.SilentAim.Enabled; SendNotif("Silent Aim", Config.SilentAim.Enabled and "Enabled" or "Disabled", Config.SilentAim.Enabled and "success" or "error") end },
-    { cmd = "fovdraw",          desc = "Toggle FOV circle drawing",                             category = "Silent Aim", action = function() Config.SilentAim.FOVVisible = not Config.SilentAim.FOVVisible; SendNotif("FOV Drawing", Config.SilentAim.FOVVisible and "On" or "Off", "info") end },
-    { cmd = "hitbox",           desc = "Toggle Hitbox Expander",                                category = "Silent Aim", action = function() Config.SilentAim.Hitbox = not Config.SilentAim.Hitbox; SendNotif("Hitbox Expander", Config.SilentAim.Hitbox and "On" or "Off", "info") end },
-    { cmd = "wallcheck",        desc = "Toggle Wall Check for Silent Aim",                      category = "Silent Aim", action = function() Config.SilentAim.WallCheck = not Config.SilentAim.WallCheck; SendNotif("Wall Check", Config.SilentAim.WallCheck and "On" or "Off", "info") end },
-    { cmd = "predict velocity", desc = "Set prediction method to Velocity",                     category = "Silent Aim", action = function() Config.SilentAim.PredictionMethod = "Velocity"; SendNotif("Prediction", "Method: Velocity", "info") end },
-    { cmd = "predict hrp",      desc = "Set prediction method to HRP Checking",                 category = "Silent Aim", action = function() Config.SilentAim.PredictionMethod = "HRPChecking"; SendNotif("Prediction", "Method: HRP Checking", "info") end },
-    { cmd = "predict raycast",  desc = "Set prediction method to Raycast",                      category = "Silent Aim", action = function() Config.SilentAim.PredictionMethod = "Raycast"; SendNotif("Prediction", "Method: Raycast", "info") end },
-    { cmd = "predict hybrid",   desc = "Set prediction method to Hybrid",                       category = "Silent Aim", action = function() Config.SilentAim.PredictionMethod = "Hybrid"; SendNotif("Prediction", "Method: Hybrid", "info") end },
-    { cmd = "camlock",          desc = "Toggle Camera Lock (Press Q to lock target)",           category = "CamLock",    action = function() Config.CamLock.Enabled = not Config.CamLock.Enabled; SendNotif("CamLock", Config.CamLock.Enabled and "Enabled" or "Disabled", Config.CamLock.Enabled and "success" or "error") end },
-    { cmd = "aimlock",          desc = "Toggle Aim Lock (Press E to lock target)",              category = "AimLock",    action = function() Config.AimLock.Enabled = not Config.AimLock.Enabled; SendNotif("AimLock", Config.AimLock.Enabled and "Enabled" or "Disabled", Config.AimLock.Enabled and "success" or "error") end },
-    { cmd = "autolock",         desc = "Toggle AimLock auto-nearest target",                    category = "AimLock",    action = function() Config.AimLock.AutoLock = not Config.AimLock.AutoLock; SendNotif("Auto Lock", Config.AimLock.AutoLock and "On" or "Off", "info") end },
-    { cmd = "antilag",          desc = "Toggle Anti-Lag (removes particles, fire, smoke etc.)", category = "Anti-Lag",   action = function() Config.AntiLag.Enabled = not Config.AntiLag.Enabled; if Config.AntiLag.Enabled then AntiLag.Apply() end; SendNotif("Anti-Lag", Config.AntiLag.Enabled and "Enabled" or "Disabled", Config.AntiLag.Enabled and "success" or "error") end },
-    { cmd = "particles",        desc = "Toggle remove particles for Anti-Lag",                  category = "Anti-Lag",   action = function() Config.AntiLag.RemoveParticles = not Config.AntiLag.RemoveParticles; SendNotif("Anti-Lag Particles", Config.AntiLag.RemoveParticles and "On" or "Off", "info") end },
-    { cmd = "clean",            desc = "Toggle Clean Mode (removes fog, shadows, billboards)",  category = "Clean Mode", action = function() Config.CleanMode.Enabled = not Config.CleanMode.Enabled; CleanMode.Apply(); SendNotif("Clean Mode", Config.CleanMode.Enabled and "Enabled" or "Disabled", Config.CleanMode.Enabled and "success" or "error") end },
-    { cmd = "fps",              desc = "Toggle FPS and Ping display overlay",                   category = "FPS/Ping",   action = function() Config.FPSChecker.Enabled = not Config.FPSChecker.Enabled; SendNotif("FPS Display", Config.FPSChecker.Enabled and "On" or "Off", "info") end },
-    { cmd = "help",             desc = "Show all available commands",                           category = "General",    action = function() SetActiveTab("Commands"); SendNotif("Help", "Switched to Commands tab", "info") end },
-    { cmd = "teamcheck",        desc = "Toggle Team Check (prevents locking teammates)",        category = "General",    action = function() Config.SilentAim.TeamCheck = not Config.SilentAim.TeamCheck; Config.CamLock.TeamCheck = not Config.CamLock.TeamCheck; Config.AimLock.TeamCheck = not Config.AimLock.TeamCheck; SendNotif("Team Check", Config.SilentAim.TeamCheck and "On" or "Off", "info") end },
+local Commands = {
+    {
+        cmd      = "esp",
+        desc     = "Toggle Advanced ESP (box, health, name, distance, tracers)",
+        category = "ESP",
+        action   = function()
+            Config.ESP.Enabled = not Config.ESP.Enabled
+            Notify("ESP", Config.ESP.Enabled and "Enabled" or "Disabled",
+                Config.ESP.Enabled and "success" or "error")
+        end,
+    },
+    {
+        cmd      = "tracer",
+        desc     = "Toggle tracer lines from screen to players",
+        category = "ESP",
+        action   = function()
+            Config.ESP.TracerESP = not Config.ESP.TracerESP
+            Notify("Tracers", Config.ESP.TracerESP and "On" or "Off", "info")
+        end,
+    },
+    {
+        cmd      = "silentaim",
+        desc     = "Toggle Silent Aim (FOV-based aim redirect)",
+        category = "Silent Aim",
+        action   = function()
+            Config.SilentAim.Enabled = not Config.SilentAim.Enabled
+            if not Config.SilentAim.Enabled then SilentAimFOV.Visible = false end
+            Notify("Silent Aim", Config.SilentAim.Enabled and "Enabled" or "Disabled",
+                Config.SilentAim.Enabled and "success" or "error")
+        end,
+    },
+    {
+        cmd      = "fovdraw",
+        desc     = "Toggle FOV circle visibility",
+        category = "Silent Aim",
+        action   = function()
+            Config.SilentAim.FOVVisible = not Config.SilentAim.FOVVisible
+            Notify("FOV Circle", Config.SilentAim.FOVVisible and "Visible" or "Hidden", "info")
+        end,
+    },
+    {
+        cmd      = "predict velocity",
+        desc     = "Set prediction method to Velocity",
+        category = "Silent Aim",
+        action   = function()
+            Config.SilentAim.PredictionMethod = "Velocity"
+            Notify("Prediction", "Method: Velocity", "info")
+        end,
+    },
+    {
+        cmd      = "predict hrp",
+        desc     = "Set prediction method to HRP Checking",
+        category = "Silent Aim",
+        action   = function()
+            Config.SilentAim.PredictionMethod = "HRPChecking"
+            Notify("Prediction", "Method: HRP Checking", "info")
+        end,
+    },
+    {
+        cmd      = "predict raycast",
+        desc     = "Set prediction method to Raycast",
+        category = "Silent Aim",
+        action   = function()
+            Config.SilentAim.PredictionMethod = "Raycast"
+            Notify("Prediction", "Method: Raycast", "info")
+        end,
+    },
+    {
+        cmd      = "predict hybrid",
+        desc     = "Set prediction method to Hybrid (auto-switches by speed)",
+        category = "Silent Aim",
+        action   = function()
+            Config.SilentAim.PredictionMethod = "Hybrid"
+            Notify("Prediction", "Method: Hybrid", "info")
+        end,
+    },
+    {
+        cmd      = "camlock",
+        desc     = "Toggle Camera Lock system (press Q to lock/unlock target)",
+        category = "CamLock",
+        action   = function()
+            Config.CamLock.Enabled = not Config.CamLock.Enabled
+            if not Config.CamLock.Enabled then
+                Config.CamLock.Active = false
+                Config.CamLock.Target = nil
+            end
+            Notify("CamLock", Config.CamLock.Enabled and "Enabled - Press Q to activate" or "Disabled",
+                Config.CamLock.Enabled and "success" or "error")
+        end,
+    },
+    {
+        cmd      = "aimlock",
+        desc     = "Toggle Aim Lock system (press E to lock/unlock target)",
+        category = "AimLock",
+        action   = function()
+            Config.AimLock.Enabled = not Config.AimLock.Enabled
+            if not Config.AimLock.Enabled then
+                Config.AimLock.Active = false
+                Config.AimLock.Target = nil
+            end
+            Notify("AimLock", Config.AimLock.Enabled and "Enabled - Press E to activate" or "Disabled",
+                Config.AimLock.Enabled and "success" or "error")
+        end,
+    },
+    {
+        cmd      = "autolock",
+        desc     = "Toggle AimLock auto-nearest target finding",
+        category = "AimLock",
+        action   = function()
+            Config.AimLock.AutoLock = not Config.AimLock.AutoLock
+            Notify("Auto Lock", Config.AimLock.AutoLock and "On" or "Off", "info")
+        end,
+    },
+    {
+        cmd      = "antilag",
+        desc     = "Toggle Anti-Lag (disables particles, fire, smoke, beams, trails)",
+        category = "Anti-Lag",
+        action   = function()
+            Config.AntiLag.Enabled = not Config.AntiLag.Enabled
+            if Config.AntiLag.Enabled then ApplyAntiLag() end
+            Notify("Anti-Lag", Config.AntiLag.Enabled and "Enabled" or "Disabled",
+                Config.AntiLag.Enabled and "success" or "error")
+        end,
+    },
+    {
+        cmd      = "clean",
+        desc     = "Toggle Clean Mode (removes fog, shadows, billboards)",
+        category = "Clean Mode",
+        action   = function()
+            Config.CleanMode.Enabled = not Config.CleanMode.Enabled
+            ApplyCleanMode()
+            Notify("Clean Mode", Config.CleanMode.Enabled and "Enabled" or "Disabled",
+                Config.CleanMode.Enabled and "success" or "error")
+        end,
+    },
+    {
+        cmd      = "fps",
+        desc     = "Toggle FPS and Ping display overlay",
+        category = "FPS",
+        action   = function()
+            Config.FPSChecker.Enabled = not Config.FPSChecker.Enabled
+            Notify("FPS/Ping Overlay", Config.FPSChecker.Enabled and "On" or "Off", "info")
+        end,
+    },
+    {
+        cmd      = "teamcheck",
+        desc     = "Toggle Team Check for all aim features",
+        category = "General",
+        action   = function()
+            local v = not Config.SilentAim.TeamCheck
+            Config.SilentAim.TeamCheck = v
+            Config.CamLock.TeamCheck   = v
+            Config.AimLock.TeamCheck   = v
+            Config.ESP.ShowTeammates   = not v
+            Notify("Team Check", v and "On (skipping teammates)" or "Off (targeting all)", "info")
+        end,
+    },
+    {
+        cmd      = "wallcheck",
+        desc     = "Toggle Wall Check for Silent Aim",
+        category = "Silent Aim",
+        action   = function()
+            Config.SilentAim.WallCheck = not Config.SilentAim.WallCheck
+            Notify("Wall Check", Config.SilentAim.WallCheck and "On" or "Off", "info")
+        end,
+    },
+    {
+        cmd      = "enableall",
+        desc     = "Enable ESP, Silent Aim, CamLock, AimLock all at once",
+        category = "General",
+        action   = function()
+            Config.ESP.Enabled       = true
+            Config.SilentAim.Enabled = true
+            Config.CamLock.Enabled   = true
+            Config.AimLock.Enabled   = true
+            Notify("Quick Enable", "All features turned ON", "success")
+        end,
+    },
+    {
+        cmd      = "disableall",
+        desc     = "Disable every feature instantly",
+        category = "General",
+        action   = function()
+            Config.ESP.Enabled        = false
+            Config.SilentAim.Enabled  = false
+            Config.CamLock.Enabled    = false
+            Config.CamLock.Active     = false
+            Config.CamLock.Target     = nil
+            Config.AimLock.Enabled    = false
+            Config.AimLock.Active     = false
+            Config.AimLock.Target     = nil
+            Config.AntiLag.Enabled    = false
+            Config.CleanMode.Enabled  = false
+            SilentAimFOV.Visible      = false
+            ApplyCleanMode()
+            Notify("Quick Disable", "All features turned OFF", "warning")
+        end,
+    },
+    {
+        cmd      = "help",
+        desc     = "Open the Commands tab to view all commands",
+        category = "General",
+        action   = function()
+            SetTab("Commands")
+            Notify("Help", "Switched to Commands tab", "info")
+        end,
+    },
 }
 
-local function ExecuteCommand(rawCmd)
-    rawCmd = rawCmd:lower():gsub("^%s+", ""):gsub("%s+$", "")
-    if rawCmd == "" then return end
-
-    for _, def in ipairs(CommandList) do
-        if def.cmd == rawCmd then
+-- Execute command function
+local function ExecCmd(raw)
+    raw = raw:lower():gsub("^%s+", ""):gsub("%s+$", "")
+    if raw == "" then return end
+    for _, def in ipairs(Commands) do
+        if def.cmd == raw then
             def.action()
             return
         end
     end
-    SendNotif("Unknown Command", '"' .. rawCmd .. '" not found. Type help.', "error")
+    Notify("Unknown", '"' .. raw .. '" - type help for list', "error")
 end
 
-RunBtn.MouseButton1Click:Connect(function()
-    ExecuteCommand(CmdInput.Text)
+RunCmdBtn.MouseButton1Click:Connect(function()
+    ExecCmd(CmdInput.Text)
     CmdInput.Text = ""
 end)
-
-CmdInput.FocusLost:Connect(function(enterPressed)
-    if enterPressed then
-        ExecuteCommand(CmdInput.Text)
+CmdInput.FocusLost:Connect(function(enter)
+    if enter then
+        ExecCmd(CmdInput.Text)
         CmdInput.Text = ""
     end
 end)
 
+-- Also handle chat commands
+LocalPlayer.Chatted:Connect(function(msg)
+    local lower = msg:lower()
+    local prefix = "!gw "
+    if lower:sub(1, #prefix) == prefix then
+        ExecCmd(lower:sub(#prefix + 1))
+    end
+end)
+
 -- ============================================================
---             BUILD: COMMANDS TAB (Search + List)
+--           BUILD: DASHBOARD PAGE
 -- ============================================================
 
-local CmdPage = TabPages["Commands"]
+local DashPage = TabData["Dashboard"].Page
 
--- Search bar
-local SearchOuter = GUILib.Create("Frame", {
-    Size             = UDim2.new(1, 0, 0, 40),
-    BackgroundColor3 = Theme.SurfaceAlt,
-    ZIndex           = 13,
-    Parent           = CmdPage,
+-- Live status grid
+Section(DashPage, "Live Status")
+
+local StatusGrid = Create("Frame", {
+    Size                  = UDim2.new(1, 0, 0, 108),
+    BackgroundTransparency= 1,
+    ZIndex                = 13,
+    Parent                = DashPage,
 })
-GUILib.Corner(SearchOuter, 8)
-GUILib.Stroke(SearchOuter, Theme.BorderBright, 1)
+Create("UIGridLayout", {
+    CellSize      = UDim2.new(0.32, -4, 0, 48),
+    CellPaddingH  = UDim.new(0, 5),
+    CellPaddingV  = UDim.new(0, 5),
+    SortOrder     = Enum.SortOrder.LayoutOrder,
+    Parent        = StatusGrid,
+})
 
-local SearchIcon = GUILib.Create("TextLabel", {
-    Size              = UDim2.new(0, 30, 1, 0),
-    Position          = UDim2.new(0, 0, 0, 0),
+local StatusDots = {}
+local function StatusCard(label, key, configSection, configKey)
+    local card = Create("Frame", {
+        Size                  = UDim2.new(0, 100, 0, 48),
+        BackgroundColor3      = Color3.fromRGB(14, 18, 32),
+        BackgroundTransparency= 0.3,
+        ZIndex                = 14,
+        Parent                = StatusGrid,
+    })
+    Corner(card, 8)
+    Create("UIStroke", { Color = Color3.fromRGB(30, 40, 75), Thickness = 1, Transparency = 0.4, Parent = card })
+
+    local dot = Create("Frame", {
+        Size             = UDim2.new(0, 7, 0, 7),
+        Position         = UDim2.new(0, 8, 0, 9),
+        BackgroundColor3 = Color3.fromRGB(200, 60, 60),
+        ZIndex           = 15,
+        Parent           = card,
+    })
+    Corner(dot, 4)
+
+    Create("TextLabel", {
+        Size              = UDim2.new(1, -8, 0, 14),
+        Position          = UDim2.new(0, 8, 0, 24),
+        BackgroundTransparency = 1,
+        Text              = label,
+        TextColor3        = Color3.fromRGB(120, 140, 190),
+        Font              = Enum.Font.GothamSemibold,
+        TextSize          = 10,
+        TextXAlignment    = Enum.TextXAlignment.Left,
+        ZIndex            = 15,
+        Parent            = card,
+    })
+
+    StatusDots[key] = { dot = dot, section = configSection, key = configKey }
+end
+
+StatusCard("ESP",        "esp",       "ESP",        "Enabled")
+StatusCard("Silent Aim", "sa",        "SilentAim",  "Enabled")
+StatusCard("CamLock",    "cl",        "CamLock",    "Enabled")
+StatusCard("AimLock",    "al",        "AimLock",    "Enabled")
+StatusCard("Anti-Lag",   "lag",       "AntiLag",    "Enabled")
+StatusCard("Clean Mode", "clean",     "CleanMode",  "Enabled")
+
+-- FPS/Ping live display label
+Section(DashPage, "Performance")
+
+local PerfCard = Create("Frame", {
+    Size                  = UDim2.new(1, 0, 0, 44),
+    BackgroundColor3      = Color3.fromRGB(14, 18, 32),
+    BackgroundTransparency= 0.3,
+    ZIndex                = 13,
+    Parent                = DashPage,
+})
+Corner(PerfCard, 8)
+Create("UIStroke", { Color = Color3.fromRGB(30, 40, 75), Thickness = 1, Transparency = 0.4, Parent = PerfCard })
+
+local FPSLabel = Create("TextLabel", {
+    Size              = UDim2.new(0.5, 0, 1, 0),
     BackgroundTransparency = 1,
-    Text              = "?",
-    TextColor3        = Theme.TextDim,
+    Text              = "FPS: --",
+    TextColor3        = Color3.fromRGB(60, 210, 110),
     Font              = Enum.Font.GothamBold,
     TextSize          = 16,
     ZIndex            = 14,
-    Parent            = SearchOuter,
+    Parent            = PerfCard,
 })
 
-local SearchBox = GUILib.Create("TextBox", {
-    Size              = UDim2.new(1, -40, 1, 0),
+local PINGLabel = Create("TextLabel", {
+    Size              = UDim2.new(0.5, 0, 1, 0),
+    Position          = UDim2.new(0.5, 0, 0, 0),
+    BackgroundTransparency = 1,
+    Text              = "Ping: --",
+    TextColor3        = Color3.fromRGB(60, 210, 110),
+    Font              = Enum.Font.GothamBold,
+    TextSize          = 16,
+    ZIndex            = 14,
+    Parent            = PerfCard,
+})
+
+-- Quick action buttons
+Section(DashPage, "Quick Actions")
+Btn(DashPage, "Enable All Features", "ESP + Silent Aim + CamLock + AimLock", "Enable All", function()
+    Config.ESP.Enabled       = true
+    Config.SilentAim.Enabled = true
+    Config.CamLock.Enabled   = true
+    Config.AimLock.Enabled   = true
+    Notify("Quick Enable", "All features ON", "success")
+end, Color3.fromRGB(50, 180, 100))
+
+Btn(DashPage, "Disable All Features", "Emergency kill switch for all systems", "Disable All", function()
+    for _, def in ipairs(Commands) do
+        if def.cmd == "disableall" then def.action() break end
+    end
+end, Color3.fromRGB(200, 60, 60))
+
+Section(DashPage, "Info")
+InfoBox(DashPage, "Geek Workplace v3.0  --  RightShift to show/hide\nCamLock: Q  |  AimLock: E  |  Chat: !gw <cmd>")
+
+-- ============================================================
+--           BUILD: COMMANDS PAGE (Searchable)
+-- ============================================================
+
+local CmdPage = TabData["Commands"].Page
+
+-- Search bar
+local SearchFrame = Create("Frame", {
+    Size                  = UDim2.new(1, 0, 0, 36),
+    BackgroundColor3      = Color3.fromRGB(14, 18, 32),
+    BackgroundTransparency= 0.3,
+    ZIndex                = 13,
+    Parent                = CmdPage,
+})
+Corner(SearchFrame, 8)
+Create("UIStroke", { Color = Color3.fromRGB(60, 80, 150), Thickness = 1, Transparency = 0.4, Parent = SearchFrame })
+
+Create("TextLabel", {
+    Size              = UDim2.new(0, 30, 1, 0),
+    BackgroundTransparency = 1,
+    Text              = "?",
+    TextColor3        = Color3.fromRGB(65, 85, 140),
+    Font              = Enum.Font.GothamBold,
+    TextSize          = 15,
+    ZIndex            = 14,
+    Parent            = SearchFrame,
+})
+
+local SearchInput = Create("TextBox", {
+    Size              = UDim2.new(1, -36, 1, 0),
     Position          = UDim2.new(0, 30, 0, 0),
     BackgroundTransparency = 1,
     Text              = "",
-    PlaceholderText   = "Search commands...",
-    TextColor3        = Theme.TextPrimary,
-    PlaceholderColor3 = Theme.TextDim,
+    PlaceholderText   = "Search commands by name, desc or category...",
+    TextColor3        = Color3.fromRGB(200, 215, 255),
+    PlaceholderColor3 = Color3.fromRGB(50, 65, 110),
     Font              = Enum.Font.Gotham,
-    TextSize          = 13,
+    TextSize          = 12,
     TextXAlignment    = Enum.TextXAlignment.Left,
     ClearTextOnFocus  = false,
     ZIndex            = 14,
-    Parent            = SearchOuter,
+    Parent            = SearchFrame,
 })
 
--- Command cards container (nested inside page)
-local CardContainer = GUILib.Create("Frame", {
+-- Result count
+local ResultCount = Create("TextLabel", {
+    Size              = UDim2.new(0, 120, 0, 18),
+    Position          = UDim2.new(1, -124, 0, 9),
+    BackgroundTransparency = 1,
+    Text              = #Commands .. " commands",
+    TextColor3        = Color3.fromRGB(55, 72, 120),
+    Font              = Enum.Font.Gotham,
+    TextSize          = 10,
+    TextXAlignment    = Enum.TextXAlignment.Right,
+    ZIndex            = 15,
+    Parent            = SearchFrame,
+})
+
+-- Cards holder (auto-size, no outer scroll needed since CmdPage is scroll)
+local CardsHolder = Create("Frame", {
     Size              = UDim2.new(1, 0, 0, 0),
     AutomaticSize     = Enum.AutomaticSize.Y,
     BackgroundTransparency = 1,
     ZIndex            = 13,
     Parent            = CmdPage,
 })
-GUILib.ListLayout(CardContainer, nil, 5)
-
-local CommandCards = {}
+VList(CardsHolder, 5)
 
 local CAT_COLORS = {
-    ["ESP"]        = Color3.fromRGB(100, 180, 255),
-    ["Silent Aim"] = Color3.fromRGB(255, 120, 120),
-    ["CamLock"]    = Color3.fromRGB(130, 255, 160),
-    ["AimLock"]    = Color3.fromRGB(255, 200, 80),
-    ["Anti-Lag"]   = Color3.fromRGB(200, 130, 255),
-    ["Clean Mode"] = Color3.fromRGB(100, 230, 220),
-    ["FPS/Ping"]   = Color3.fromRGB(255, 160, 80),
-    ["General"]    = Color3.fromRGB(180, 180, 200),
+    ["ESP"]        = Color3.fromRGB(80,  160, 255),
+    ["Silent Aim"] = Color3.fromRGB(255, 110, 110),
+    ["CamLock"]    = Color3.fromRGB(100, 220, 150),
+    ["AimLock"]    = Color3.fromRGB(255, 200, 60),
+    ["Anti-Lag"]   = Color3.fromRGB(190, 110, 255),
+    ["Clean Mode"] = Color3.fromRGB(80,  220, 215),
+    ["FPS"]        = Color3.fromRGB(255, 155, 60),
+    ["General"]    = Color3.fromRGB(160, 175, 210),
 }
 
-for i, def in ipairs(CommandList) do
-    local catColor = CAT_COLORS[def.category] or Theme.TextSecondary
+local CmdCards = {}
 
-    local card = GUILib.Create("Frame", {
-        Size             = UDim2.new(1, 0, 0, 46),
-        BackgroundColor3 = Theme.SurfaceAlt,
-        ZIndex           = 14,
-        Parent           = CardContainer,
+for _, def in ipairs(Commands) do
+    local cat  = def.category or "General"
+    local col  = CAT_COLORS[cat] or Color3.fromRGB(150, 165, 205)
+
+    local card = Create("Frame", {
+        Size                  = UDim2.new(1, 0, 0, 44),
+        BackgroundColor3      = Color3.fromRGB(14, 18, 32),
+        BackgroundTransparency= 0.3,
+        ZIndex                = 14,
+        Parent                = CardsHolder,
     })
-    GUILib.Corner(card, 8)
-    GUILib.Stroke(card, Theme.Border, 1)
+    Corner(card, 8)
+    Create("UIStroke", { Color = Color3.fromRGB(28, 36, 70), Thickness = 1, Transparency = 0.4, Parent = card })
 
-    -- Category badge
-    local badge = GUILib.Create("Frame", {
-        Size             = UDim2.new(0, 0, 0, 20),
+    -- Category pill
+    local pill = Create("Frame", {
+        Size             = UDim2.new(0, 0, 0, 17),
         AutomaticSize    = Enum.AutomaticSize.X,
-        Position         = UDim2.new(0, 12, 0.5, -10),
-        BackgroundColor3 = catColor,
-        BackgroundTransparency = 0.8,
+        Position         = UDim2.new(0, 8, 0.5, -18),
+        BackgroundColor3 = col,
+        BackgroundTransparency = 0.78,
         ZIndex           = 15,
         Parent           = card,
     })
-    GUILib.Corner(badge, 4)
-    GUILib.Padding(badge, 0, 6, 6, 0, 0)
-
-    GUILib.Create("TextLabel", {
+    Corner(pill, 4)
+    Create("UIPadding", { PaddingLeft = UDim.new(0, 5), PaddingRight = UDim.new(0, 5), Parent = pill })
+    Create("TextLabel", {
         Size              = UDim2.new(0, 0, 1, 0),
         AutomaticSize     = Enum.AutomaticSize.X,
         BackgroundTransparency = 1,
-        Text              = def.category,
-        TextColor3        = catColor,
+        Text              = cat,
+        TextColor3        = col,
         Font              = Enum.Font.GothamBold,
-        TextSize          = 10,
+        TextSize          = 9,
         ZIndex            = 16,
-        Parent            = badge,
+        Parent            = pill,
     })
 
     -- Command name
-    local cmdLabel = GUILib.Create("TextLabel", {
-        Size              = UDim2.new(0, 0, 0, 18),
-        AutomaticSize     = Enum.AutomaticSize.X,
-        Position          = UDim2.new(0, 100, 0.5, -18),
+    Create("TextLabel", {
+        Size              = UDim2.new(0.45, 0, 0, 16),
+        Position          = UDim2.new(0, 8, 0.5, 2),
         BackgroundTransparency = 1,
         Text              = "!gw " .. def.cmd,
-        TextColor3        = Theme.Accent,
+        TextColor3        = Color3.fromRGB(100, 165, 255),
         Font              = Enum.Font.Code,
-        TextSize          = 13,
+        TextSize          = 12,
+        TextXAlignment    = Enum.TextXAlignment.Left,
         ZIndex            = 15,
         Parent            = card,
     })
 
     -- Description
-    GUILib.Create("TextLabel", {
-        Size              = UDim2.new(0.55, -100, 0, 14),
-        Position          = UDim2.new(0, 100, 0.5, 2),
+    Create("TextLabel", {
+        Size              = UDim2.new(0.45, 0, 0, 13),
+        Position          = UDim2.new(0.47, 0, 0.5, -6),
         BackgroundTransparency = 1,
         Text              = def.desc,
-        TextColor3        = Theme.TextDim,
+        TextColor3        = Color3.fromRGB(70, 88, 135),
         Font              = Enum.Font.Gotham,
-        TextSize          = 11,
+        TextSize          = 10,
         TextWrapped       = true,
         TextXAlignment    = Enum.TextXAlignment.Left,
         ZIndex            = 15,
@@ -1329,396 +1919,149 @@ for i, def in ipairs(CommandList) do
     })
 
     -- Run button
-    local runCardBtn = GUILib.Create("TextButton", {
-        Size             = UDim2.new(0, 60, 0, 28),
-        Position         = UDim2.new(1, -68, 0.5, -14),
-        BackgroundColor3 = Theme.Accent,
+    local rb = Create("TextButton", {
+        Size             = UDim2.new(0, 52, 0, 26),
+        Position         = UDim2.new(1, -58, 0.5, -13),
+        BackgroundColor3 = Color3.fromRGB(65, 120, 240),
+        BackgroundTransparency = 0.1,
         Text             = "Run",
-        TextColor3       = Theme.TextWhite,
+        TextColor3       = Color3.fromRGB(255, 255, 255),
         Font             = Enum.Font.GothamBold,
-        TextSize         = 12,
+        TextSize         = 11,
         ZIndex           = 15,
         Parent           = card,
     })
-    GUILib.Corner(runCardBtn, 6)
+    Corner(rb, 6)
 
-    runCardBtn.MouseEnter:Connect(function()
-        GUILib.Tween(runCardBtn, { BackgroundColor3 = Theme.AccentGlow }, 0.1)
+    rb.MouseEnter:Connect(function()
+        Tween(rb, { BackgroundColor3 = Color3.fromRGB(100, 170, 255) }, 0.1)
     end)
-    runCardBtn.MouseLeave:Connect(function()
-        GUILib.Tween(runCardBtn, { BackgroundColor3 = Theme.Accent }, 0.1)
+    rb.MouseLeave:Connect(function()
+        Tween(rb, { BackgroundColor3 = Color3.fromRGB(65, 120, 240) }, 0.1)
     end)
-    runCardBtn.MouseButton1Click:Connect(function()
+    rb.MouseButton1Click:Connect(function()
         def.action()
-        GUILib.Tween(runCardBtn, { BackgroundColor3 = Theme.Success }, 0.1)
-        task.delay(0.4, function()
-            GUILib.Tween(runCardBtn, { BackgroundColor3 = Theme.Accent }, 0.2)
+        Tween(rb, { BackgroundColor3 = Color3.fromRGB(60, 200, 110) }, 0.08)
+        task.delay(0.5, function()
+            Tween(rb, { BackgroundColor3 = Color3.fromRGB(65, 120, 240) }, 0.2)
         end)
     end)
 
-    table.insert(CommandCards, { card = card, cmd = def.cmd, desc = def.desc, category = def.category })
+    table.insert(CmdCards, {
+        card = card,
+        cmd  = def.cmd,
+        desc = def.desc,
+        cat  = cat,
+    })
 end
 
--- Search filter
-SearchBox:GetPropertyChangedSignal("Text"):Connect(function()
-    local query = SearchBox.Text:lower()
-    for _, entry in ipairs(CommandCards) do
-        local match = query == ""
-            or entry.cmd:lower():find(query, 1, true)
-            or entry.desc:lower():find(query, 1, true)
-            or entry.category:lower():find(query, 1, true)
-        entry.card.Visible = match and true or false
+-- Search logic
+SearchInput:GetPropertyChangedSignal("Text"):Connect(function()
+    local q     = SearchInput.Text:lower()
+    local count = 0
+    for _, entry in ipairs(CmdCards) do
+        local visible = q == ""
+            or entry.cmd:lower():find(q, 1, true)
+            or entry.desc:lower():find(q, 1, true)
+            or entry.cat:lower():find(q, 1, true)
+        entry.card.Visible = visible
+        if visible then count += 1 end
     end
+    ResultCount.Text = count .. " commands"
 end)
 
 -- ============================================================
---                  BUILD: DASHBOARD TAB
+--           BUILD: SETTINGS PAGE
 -- ============================================================
 
-local DashPage = TabPages["Dashboard"]
+local SettPage = TabData["Settings"].Page
 
-AddSection(DashPage, "Quick Status")
+Section(SettPage, "Keybinds")
+InfoBox(SettPage, "RightShift    - Toggle GUI visibility\nQ             - CamLock lock/unlock target\nE             - AimLock lock/unlock target\n!gw <cmd>     - Chat command shortcut")
 
--- Status cards
-local StatusGrid = GUILib.Create("Frame", {
-    Size              = UDim2.new(1, 0, 0, 100),
-    BackgroundTransparency = 1,
-    ZIndex            = 13,
-    Parent            = DashPage,
-})
-
-GUILib.Create("UIGridLayout", {
-    CellSize          = UDim2.new(0.23, -5, 0, 46),
-    CellPaddingV      = UDim.new(0, 6),
-    CellPaddingH      = UDim.new(0, 6),
-    SortOrder         = Enum.SortOrder.LayoutOrder,
-    Parent            = StatusGrid,
-})
-
-local StatusCards = {}
-local STATUS_DEFS = {
-    { key = "ESP",        label = "ESP",         configPath = {"ESP", "Enabled"} },
-    { key = "SilentAim",  label = "Silent Aim",  configPath = {"SilentAim", "Enabled"} },
-    { key = "CamLock",    label = "CamLock",      configPath = {"CamLock", "Enabled"} },
-    { key = "AimLock",    label = "AimLock",      configPath = {"AimLock", "Enabled"} },
-    { key = "AntiLag",    label = "Anti-Lag",     configPath = {"AntiLag", "Enabled"} },
-    { key = "CleanMode",  label = "Clean Mode",   configPath = {"CleanMode", "Enabled"} },
-    { key = "FPS",        label = "FPS Display",  configPath = {"FPSChecker", "Enabled"} },
-}
-
-for _, def in ipairs(STATUS_DEFS) do
-    local card = GUILib.Create("Frame", {
-        Size             = UDim2.new(0, 100, 0, 46),
-        BackgroundColor3 = Theme.SurfaceAlt,
-        ZIndex           = 14,
-        Parent           = StatusGrid,
-    })
-    GUILib.Corner(card, 8)
-    GUILib.Stroke(card, Theme.Border, 1)
-
-    local dot = GUILib.Create("Frame", {
-        Size             = UDim2.new(0, 8, 0, 8),
-        Position         = UDim2.new(0, 8, 0, 8),
-        BackgroundColor3 = Theme.Danger,
-        ZIndex           = 15,
-        Parent           = card,
-    })
-    GUILib.Corner(dot, 4)
-
-    GUILib.Create("TextLabel", {
-        Size              = UDim2.new(1, -8, 0, 16),
-        Position          = UDim2.new(0, 8, 0, 22),
-        BackgroundTransparency = 1,
-        Text              = def.label,
-        TextColor3        = Theme.TextSecondary,
-        Font              = Enum.Font.GothamSemibold,
-        TextSize          = 11,
-        TextXAlignment    = Enum.TextXAlignment.Left,
-        ZIndex            = 15,
-        Parent            = card,
-    })
-
-    StatusCards[def.key] = { card = card, dot = dot, configPath = def.configPath }
-end
-
-AddSection(DashPage, "About")
-AddInfo(DashPage, "Geek Workplace v2.0.0  --  Universal script hub with ESP, Silent Aim, CamLock, AimLock, Anti-Lag and Clean Mode.\n\nUse the command bar at the bottom or type !gw <command> in chat.\nPress RightShift to toggle this GUI.")
-
-AddSection(DashPage, "Quick Actions")
-AddButton(DashPage, "Enable All Features", "Turns on ESP, Silent Aim, CamLock, AimLock", "Enable All", function()
-    Config.ESP.Enabled       = true
-    Config.SilentAim.Enabled = true
-    Config.CamLock.Enabled   = true
-    Config.AimLock.Enabled   = true
-    SendNotif("Quick Enable", "All features enabled!", "success")
-end, Theme.Success)
-
-AddButton(DashPage, "Disable All Features", "Emergency off switch for all systems", "Disable All", function()
-    Config.ESP.Enabled       = false
-    Config.SilentAim.Enabled = false
-    Config.CamLock.Enabled   = false
-    Config.AimLock.Enabled   = false
-    Config.AntiLag.Enabled   = false
-    Config.CleanMode.Enabled = false
-    CleanMode.Restore()
-    SendNotif("Quick Disable", "All features disabled.", "warning")
-end, Theme.Danger)
-
--- ============================================================
---                BUILD: ESP TAB
--- ============================================================
-
-local EspPage = TabPages["ESP"]
-
-AddSection(EspPage, "Core")
-AddToggle(EspPage, "Enable ESP", "Master toggle for all ESP overlays", Config.ESP.Enabled, function(v) Config.ESP.Enabled = v end)
-AddToggle(EspPage, "Box ESP", "Draw boxes around players", Config.ESP.BoxESP, function(v) Config.ESP.BoxESP = v end)
-AddToggle(EspPage, "Fill Box", "Fill box with semi-transparent color", Config.ESP.FillBox, function(v) Config.ESP.FillBox = v end)
-AddToggle(EspPage, "Health Bar", "Draw health bars beside boxes", Config.ESP.HealthBar, function(v) Config.ESP.HealthBar = v end)
-AddToggle(EspPage, "Name Labels", "Draw player names above head", Config.ESP.NameESP, function(v) Config.ESP.NameESP = v end)
-AddToggle(EspPage, "Distance Labels", "Show distance in studs", Config.ESP.DistanceESP, function(v) Config.ESP.DistanceESP = v end)
-
-AddSection(EspPage, "Advanced")
-AddToggle(EspPage, "Tracers", "Draw lines from screen to players", Config.ESP.TracerESP, function(v) Config.ESP.TracerESP = v end)
-AddToggle(EspPage, "Skeleton ESP", "Draw player bone skeleton", Config.ESP.SkeletonESP, function(v) Config.ESP.SkeletonESP = v end)
-AddToggle(EspPage, "Show Teammates", "Include teammates in ESP renders", Config.ESP.ShowTeammates, function(v) Config.ESP.ShowTeammates = v end)
-
-AddSection(EspPage, "Range")
-AddSlider(EspPage, "Max Distance", 100, 3000, Config.ESP.MaxDistance, function(v) Config.ESP.MaxDistance = v end, " studs")
-AddSlider(EspPage, "Box Thickness", 1, 5, Config.ESP.BoxThickness, function(v) Config.ESP.BoxThickness = v end, "px")
-
--- ============================================================
---              BUILD: SILENT AIM TAB
--- ============================================================
-
-local SAPage = TabPages["Silent Aim"]
-
-AddSection(SAPage, "Core")
-AddToggle(SAPage, "Enable Silent Aim", "Redirects shots toward FOV target", Config.SilentAim.Enabled, function(v) Config.SilentAim.Enabled = v end)
-AddToggle(SAPage, "FOV Circle Visible", "Draw FOV circle on screen", Config.SilentAim.FOVVisible, function(v) Config.SilentAim.FOVVisible = v end)
-AddToggle(SAPage, "Wall Check", "Only target visible players", Config.SilentAim.WallCheck, function(v) Config.SilentAim.WallCheck = v end)
-AddToggle(SAPage, "Team Check", "Exclude teammates from targeting", Config.SilentAim.TeamCheck, function(v) Config.SilentAim.TeamCheck = v end)
-
-AddSection(SAPage, "Prediction")
-AddToggle(SAPage, "Prediction", "Compensate for target movement", Config.SilentAim.Prediction, function(v) Config.SilentAim.Prediction = v end)
-AddSlider(SAPage, "Prediction Amount", 1, 50, math.floor(Config.SilentAim.PredictionAmount * 100), function(v) Config.SilentAim.PredictionAmount = v / 100 end, "%")
-
-AddSection(SAPage, "Prediction Method")
-AddDropdown(SAPage, "Method", { "Velocity", "HRPChecking", "Raycast", "Hybrid" }, Config.SilentAim.PredictionMethod, function(v)
-    Config.SilentAim.PredictionMethod = v
-    SendNotif("Prediction", "Method set to: " .. v, "info")
+Section(SettPage, "GUI Options")
+Btn(SettPage, "Reset Window Position", "Move window back to center of screen", "Reset", function()
+    Tween(Window, { Position = UDim2.new(0.5, -WIN_W/2, 0.5, -WIN_H/2) }, 0.3)
+    Notify("Window", "Position reset to center", "info")
 end)
 
-AddSection(SAPage, "Target & FOV")
-AddDropdown(SAPage, "Target Part", { "Head", "HumanoidRootPart", "Torso" }, Config.SilentAim.TargetPart, function(v)
-    Config.SilentAim.TargetPart = v
+Btn(SettPage, "Destroy GUI", "Permanently removes Geek Workplace GUI", "Destroy", function()
+    Notify("Goodbye", "Destroying GUI...", "warning")
+    task.delay(0.8, function()
+        -- Clean up drawings
+        SilentAimFOV:Remove()
+        for _, d in pairs(ESPObjects) do
+            for _, obj in pairs(d) do pcall(function() obj:Remove() end) end
+        end
+        Root:Destroy()
+    end)
+end, Color3.fromRGB(190, 55, 55))
+
+Section(SettPage, "Feature Status")
+Toggle(SettPage, "FPS/Ping Overlay", "Show live FPS and Ping on dashboard", Config.FPSChecker.Enabled, function(v)
+    Config.FPSChecker.Enabled = v
+    Notify("FPS Overlay", v and "On" or "Off", "info")
 end)
-AddSlider(SAPage, "FOV Radius", 10, 400, Config.SilentAim.FOV, function(v) Config.SilentAim.FOV = v end, "px")
-
-AddSection(SAPage, "Hitbox")
-AddToggle(SAPage, "Hitbox Expander", "Visually expands target hitbox", Config.SilentAim.Hitbox, function(v) Config.SilentAim.Hitbox = v end)
-
--- ============================================================
---               BUILD: CAMLOCK TAB
--- ============================================================
-
-local CLPage = TabPages["CamLock"]
-
-AddSection(CLPage, "Core")
-AddToggle(CLPage, "Enable CamLock", "Lock camera to nearest target (Key: Q)", Config.CamLock.Enabled, function(v) Config.CamLock.Enabled = v end)
-AddToggle(CLPage, "Prediction", "Compensate for target movement", Config.CamLock.Prediction, function(v) Config.CamLock.Prediction = v end)
-AddToggle(CLPage, "Team Check", "Skip teammates when locking", Config.CamLock.TeamCheck, function(v) Config.CamLock.TeamCheck = v end)
-AddToggle(CLPage, "Break on Death", "Unlock when target dies", Config.CamLock.BreakOnDead, function(v) Config.CamLock.BreakOnDead = v end)
-AddToggle(CLPage, "Lock Nearest", "Always pick closest target", Config.CamLock.LockOnNearest, function(v) Config.CamLock.LockOnNearest = v end)
-
-AddSection(CLPage, "Settings")
-AddSlider(CLPage, "Smooth Factor", 1, 100, math.floor(Config.CamLock.SmoothFactor * 100), function(v) Config.CamLock.SmoothFactor = v / 100 end, "%")
-AddSlider(CLPage, "Max Distance", 100, 2000, Config.CamLock.MaxDistance, function(v) Config.CamLock.MaxDistance = v end, " studs")
-AddSlider(CLPage, "Prediction Amount", 1, 50, math.floor(Config.CamLock.PredictionAmount * 100), function(v) Config.CamLock.PredictionAmount = v / 100 end, "%")
-AddDropdown(CLPage, "Target Part", { "Head", "HumanoidRootPart", "Torso" }, Config.CamLock.TargetPart, function(v) Config.CamLock.TargetPart = v end)
-
-AddSection(CLPage, "Control")
-AddButton(CLPage, "Lock To Nearest", "Instantly activate camlock on nearest target", "Lock Now", function()
-    Config.CamLock.Enabled = true
-    CamLock.Toggle()
-end, Theme.Accent)
-
--- ============================================================
---               BUILD: AIMLOCK TAB
--- ============================================================
-
-local ALPage = TabPages["AimLock"]
-
-AddSection(ALPage, "Core")
-AddToggle(ALPage, "Enable AimLock", "Lock aim to nearest target (Key: E)", Config.AimLock.Enabled, function(v) Config.AimLock.Enabled = v end)
-AddToggle(ALPage, "Prediction", "Compensate for target movement", Config.AimLock.Prediction, function(v) Config.AimLock.Prediction = v end)
-AddToggle(ALPage, "Auto Lock", "Automatically find and lock new target", Config.AimLock.AutoLock, function(v) Config.AimLock.AutoLock = v end)
-AddToggle(ALPage, "Team Check", "Skip teammates", Config.AimLock.TeamCheck, function(v) Config.AimLock.TeamCheck = v end)
-
-AddSection(ALPage, "Settings")
-AddSlider(ALPage, "Smooth Factor", 1, 100, math.floor(Config.AimLock.SmoothFactor * 100), function(v) Config.AimLock.SmoothFactor = v / 100 end, "%")
-AddSlider(ALPage, "Max Distance", 100, 2000, Config.AimLock.MaxDistance, function(v) Config.AimLock.MaxDistance = v end, " studs")
-AddSlider(ALPage, "Prediction Amount", 1, 50, math.floor(Config.AimLock.PredictionAmount * 100), function(v) Config.AimLock.PredictionAmount = v / 100 end, "%")
-AddDropdown(ALPage, "Target Part", { "Head", "HumanoidRootPart", "Torso" }, Config.AimLock.TargetPart, function(v) Config.AimLock.TargetPart = v end)
-
--- ============================================================
---              BUILD: ANTI-LAG TAB
--- ============================================================
-
-local AntiLagPage = TabPages["Anti-Lag"]
-
-AddSection(AntiLagPage, "Core")
-AddToggle(AntiLagPage, "Enable Anti-Lag", "Remove heavy visual effects from workspace", Config.AntiLag.Enabled, function(v)
-    Config.AntiLag.Enabled = v
-    if v then AntiLag.Apply() end
+Toggle(SettPage, "Team Check (Global)", "Skip teammates for all aim features", Config.SilentAim.TeamCheck, function(v)
+    Config.SilentAim.TeamCheck = v
+    Config.CamLock.TeamCheck   = v
+    Config.AimLock.TeamCheck   = v
+    Config.ESP.ShowTeammates   = not v
+    Notify("Team Check", v and "On" or "Off", "info")
 end)
-
-AddSection(AntiLagPage, "What To Remove")
-AddToggle(AntiLagPage, "Particles", "Remove all particle emitters", Config.AntiLag.RemoveParticles, function(v) Config.AntiLag.RemoveParticles = v end)
-AddToggle(AntiLagPage, "Fire Effects", "Remove all fire instances", Config.AntiLag.RemoveFire, function(v) Config.AntiLag.RemoveFire = v end)
-AddToggle(AntiLagPage, "Smoke Effects", "Remove all smoke instances", Config.AntiLag.RemoveSmoke, function(v) Config.AntiLag.RemoveSmoke = v end)
-AddToggle(AntiLagPage, "Beams", "Remove all beam instances", Config.AntiLag.RemoveBeams, function(v) Config.AntiLag.RemoveBeams = v end)
-AddToggle(AntiLagPage, "Sparkles", "Remove all sparkle effects", Config.AntiLag.RemoveSparks, function(v) Config.AntiLag.RemoveSparks = v end)
-AddToggle(AntiLagPage, "Trails", "Remove all motion trails", Config.AntiLag.RemoveTrails, function(v) Config.AntiLag.RemoveTrails = v end)
-AddToggle(AntiLagPage, "Billboard GUIs", "Remove floating billboards", Config.AntiLag.RemoveBillboards, function(v) Config.AntiLag.RemoveBillboards = v end)
-AddToggle(AntiLagPage, "Decals", "Hide decal textures", Config.AntiLag.RemoveDecals, function(v) Config.AntiLag.RemoveDecals = v end)
-
-AddSection(AntiLagPage, "Actions")
-AddButton(AntiLagPage, "Apply Now", "Force-cleans the current workspace", "Apply", function()
-    Config.AntiLag.Enabled = true
-    AntiLag.Apply()
-    SendNotif("Anti-Lag", "Applied to workspace.", "success")
-end, Theme.Accent)
-
--- ============================================================
---              BUILD: CLEAN MODE TAB
--- ============================================================
-
-local CleanPage = TabPages["Clean Mode"]
-
-AddSection(CleanPage, "Core")
-AddToggle(CleanPage, "Enable Clean Mode", "Applies visual cleanup to the game", Config.CleanMode.Enabled, function(v)
-    Config.CleanMode.Enabled = v
-    CleanMode.Apply()
-end)
-
-AddSection(CleanPage, "Options")
-AddToggle(CleanPage, "Remove Fog", "Push fog far away", not Config.CleanMode.FogEnabled, function(v) Config.CleanMode.FogEnabled = not v; CleanMode.Apply() end)
-AddToggle(CleanPage, "Remove Shadows", "Disable global shadow casting", not Config.CleanMode.ShadowEnabled, function(v) Config.CleanMode.ShadowEnabled = not v; CleanMode.Apply() end)
-AddToggle(CleanPage, "Hide Billboards", "Remove floating Billboard GUIs", Config.CleanMode.HideBillboards, function(v) Config.CleanMode.HideBillboards = v; CleanMode.Apply() end)
-AddToggle(CleanPage, "Custom Brightness", "Override game brightness and ambient", Config.CleanMode.BrightnessMod, function(v) Config.CleanMode.BrightnessMod = v; CleanMode.Apply() end)
-
-AddSection(CleanPage, "Actions")
-AddButton(CleanPage, "Restore Lighting", "Revert all lighting back to defaults", "Restore", function()
-    Config.CleanMode.Enabled = false
-    CleanMode.Restore()
-    SendNotif("Clean Mode", "Lighting restored to default.", "info")
-end, Theme.Warning)
-
--- ============================================================
---               BUILD: FPS/PING TAB
--- ============================================================
-
-local FpsPage = TabPages["FPS/Ping"]
-
-AddSection(FpsPage, "Display")
-AddToggle(FpsPage, "Enable FPS Overlay", "Show FPS and Ping overlay on screen", Config.FPSChecker.Enabled, function(v) Config.FPSChecker.Enabled = v end)
-AddToggle(FpsPage, "Show on Screen", "Render the FPS/Ping label", Config.FPSChecker.DisplayOnScreen, function(v)
-    Config.FPSChecker.DisplayOnScreen = v
-    FPSLabel.Visible = v
-end)
-
-AddSection(FpsPage, "Info")
-AddInfo(FpsPage, "FPS Colors:\n  Green  = 55+  FPS (Good)\n  Yellow = 30-54 FPS (Medium)\n  Red    = 0-29  FPS (Low)\n\nPing Colors:\n  Green  = 0-80ms   (Excellent)\n  Yellow = 81-150ms (Average)\n  Red    = 150ms+   (High)")
-
--- ============================================================
---                BUILD: SETTINGS TAB
--- ============================================================
-
-local SettPage = TabPages["Settings"]
-
-AddSection(SettPage, "Keybinds")
-AddInfo(SettPage, "CamLock Toggle   : Q (Hold)\nAimLock Toggle   : E (Hold)\nMenu Toggle      : RightShift\nChat Commands    : !gw <command>")
-
-AddSection(SettPage, "GUI")
-AddButton(SettPage, "Reset Window Position", "Move window back to screen center", "Reset", function()
-    GUILib.Tween(MainWindow, { Position = UDim2.new(0.5, -340, 0.5, -250) }, 0.3)
-end, Theme.Accent)
-
-AddButton(SettPage, "Destroy GUI", "Permanently removes the GUI", "Destroy", function()
-    SendNotif("GUI", "Destroying in 1 second...", "warning")
-    task.delay(1, function() ScreenGui:Destroy() end)
-end, Theme.Danger)
-
--- ============================================================
---              MINIMIZE / CLOSE LOGIC
--- ============================================================
-
-local minimized = false
-
-MinimizeBtn.MouseButton1Click:Connect(function()
-    minimized = not minimized
-    if minimized then
-        GUILib.Tween(MainWindow, { Size = UDim2.new(0, 680, 0, 48) }, 0.25)
-        MinimizeBtn.Text = "+"
-    else
-        GUILib.Tween(MainWindow, { Size = UDim2.new(0, 680, 0, 500) }, 0.25)
-        MinimizeBtn.Text = "-"
-    end
-end)
-
-CloseBtn.MouseButton1Click:Connect(function()
-    GUILib.Tween(MainWindow, { BackgroundTransparency = 1, Size = UDim2.new(0, 600, 0, 0) }, 0.25)
-    task.delay(0.3, function() ScreenGui:Destroy() end)
+Toggle(SettPage, "Wall Check", "Only Silent Aim targets visible players", Config.SilentAim.WallCheck, function(v)
+    Config.SilentAim.WallCheck = v
+    Notify("Wall Check", v and "On" or "Off", "info")
 end)
 
 -- ============================================================
---              TOGGLE GUI (RightShift)
+--           RENDER: DASHBOARD STATUS + FPS UPDATE
 -- ============================================================
-
-local guiVisible = true
-
-UserInputService.InputBegan:Connect(function(input, gp)
-    if gp then return end
-    if input.KeyCode == Config.General.MenuKey then
-        guiVisible = not guiVisible
-        MainWindow.Visible = guiVisible
-    end
-end)
-
--- ============================================================
---           DASHBOARD STATUS UPDATER
--- ============================================================
-
-local STATUS_PATHS = {
-    ESP       = { "ESP",        "Enabled" },
-    SilentAim = { "SilentAim",  "Enabled" },
-    CamLock   = { "CamLock",    "Enabled" },
-    AimLock   = { "AimLock",    "Enabled" },
-    AntiLag   = { "AntiLag",    "Enabled" },
-    CleanMode = { "CleanMode",  "Enabled" },
-    FPS       = { "FPSChecker", "Enabled" },
-}
 
 RunService.RenderStepped:Connect(function()
-    -- Update dashboard dots
-    for key, pathDef in pairs(STATUS_PATHS) do
-        local cardData = StatusCards[key]
-        if cardData then
-            local enabled = Config[pathDef[1]][pathDef[2]]
-            local color   = enabled and Theme.Success or Theme.Danger
-            cardData.dot.BackgroundColor3 = color
-        end
+    -- Status dots
+    for key, entry in pairs(StatusDots) do
+        local on = Config[entry.section][entry.key]
+        entry.dot.BackgroundColor3 = on
+            and Color3.fromRGB(60, 210, 110)
+            or  Color3.fromRGB(200, 60, 60)
+    end
+
+    -- FPS / Ping labels
+    if Config.FPSChecker.Enabled then
+        FPSLabel.Visible  = true
+        PINGLabel.Visible = true
+
+        local fColor = currentFPS >= 55 and Color3.fromRGB(60, 210, 110)
+                    or currentFPS >= 30 and Color3.fromRGB(255, 190, 50)
+                    or Color3.fromRGB(255, 70, 70)
+        FPSLabel.Text      = "FPS: " .. currentFPS
+        FPSLabel.TextColor3 = fColor
+
+        local ping = 0
+        pcall(function()
+            ping = math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue())
+        end)
+        local pColor = ping <= 80  and Color3.fromRGB(60, 210, 110)
+                    or ping <= 150 and Color3.fromRGB(255, 190, 50)
+                    or Color3.fromRGB(255, 70, 70)
+        PINGLabel.Text       = "Ping: " .. ping .. "ms"
+        PINGLabel.TextColor3 = pColor
+    else
+        FPSLabel.Text  = "FPS: OFF"
+        PINGLabel.Text = "Ping: OFF"
+        FPSLabel.TextColor3  = Color3.fromRGB(55, 70, 115)
+        PINGLabel.TextColor3 = Color3.fromRGB(55, 70, 115)
     end
 end)
 
 -- ============================================================
---                     STARTUP
+--                   STARTUP
 -- ============================================================
 
-SetActiveTab("Dashboard")
+SetTab("Dashboard")
 
-task.wait(0.5)
-SendNotif("Geek Workplace", "GUI loaded! Press RightShift to toggle.", "success")
 task.wait(1)
-SendNotif("Quick Tip", "Use the command bar or Commands tab to run features instantly.", "info")
+Notify("Geek Workplace", "Loaded! Press RightShift to toggle GUI.", "success")
+task.wait(1.2)
+Notify("Tip", "Use the command bar below or Commands tab to run features.", "info")
